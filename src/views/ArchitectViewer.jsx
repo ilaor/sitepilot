@@ -1,431 +1,542 @@
-import React, { useState } from 'react';
-import {
-  Box,
-  UploadCloud,
-  ListTodo,
-  FileCode2,
-  History,
-  Layers,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  ChevronDown,
-  Building,
-  HardHat,
-  Filter,
-  Plus,
-  Euro,
-  ExternalLink,
-  ShieldCheck,
-  FileText
-} from 'lucide-react';
+import React from 'react';
 import { useApp } from '../context/AppContext';
+import { BUILDING_LEVELS } from '../data/mockData';
 import { Building3DCanvas } from '../components/Building3DCanvas';
-import { IncidentInspector } from '../components/IncidentInspector';
 
-export const ArchitectViewer = ({ activeTab, setActiveTab }) => {
+export const ArchitectViewer = () => {
   const {
     activeBuilding,
-    activeBuildingId,
-    setActiveBuildingId,
-    buildings,
+    activeLevel,
+    setActiveLevel,
+    viewMode,
+    setViewMode,
+    disciplines,
+    toggleDiscipline,
     incidents,
+    selectedIncidentId,
+    selectedIncident,
     handleSelectIncident,
-    setIsUploadModelModalOpen,
-    setIsNewIncidentModalOpen
+    setIsNewIncidentModalOpen,
+    setIsDetailsModalOpen,
+    addToast
   } = useApp();
 
-  const [filterPriority, setFilterPriority] = useState('Todos');
-  const [filterStatus, setFilterStatus] = useState('Todos');
-
-  // Incidents for this building
-  const buildingIncidents = incidents.filter((i) => i.buildingId === activeBuilding.id);
-
-  const filteredIncidents = buildingIncidents.filter((i) => {
-    const matchP = filterPriority === 'Todos' || i.priority === filterPriority;
-    const matchS = filterStatus === 'Todos' || i.status === filterStatus;
-    return matchP && matchS;
-  });
-
-  const totalCost = buildingIncidents.reduce((sum, i) => sum + (i.estimatedCost || 0), 0);
+  // Incidencias del edificio activo
+  const buildingIncidents = incidents.filter(
+    (i) => i.buildingId === activeBuilding.id
+  );
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* CONTEXTUAL HEADER: Selector de Edificio + Botón Subir Modelo 3D */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600">
-            <HardHat className="w-5 h-5" />
+    <main className="main-content" id="main-content">
+      {/* 1. CABECERA DEL EDIFICIO */}
+      <section className="building-header">
+        <div className="building-header-left">
+          <div className="building-title-row">
+            <h1 className="building-title">{activeBuilding.name}</h1>
+            <span className="building-tag tag-type">{activeBuilding.use}</span>
+            <span className="building-tag tag-cee">CEE {activeBuilding.cee}</span>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-400">Edificio bajo gestión:</span>
-              <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                Ana Martínez (Responsable)
-              </span>
-            </div>
-            {/* Building dropdown */}
-            <div className="relative mt-1">
-              <select
-                value={activeBuilding.id}
-                onChange={(e) => setActiveBuildingId(e.target.value)}
-                className="appearance-none text-base sm:text-lg font-extrabold text-slate-900 pr-8 bg-transparent hover:text-blue-600 focus:outline-none cursor-pointer"
-              >
-                {buildings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.code}) — {b.campus}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-slate-400 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
+          <p className="building-meta">
+            {activeBuilding.campus} · {activeBuilding.totalArea} · Modelo {activeBuilding.modelVersion}
+          </p>
         </div>
 
-        {/* Action Button: Subir / Actualizar Modelo 3D (.IFC / .GLB) */}
-        <div className="flex items-center gap-2">
+        <div className="building-header-actions">
           <button
-            onClick={() => setIsUploadModelModalOpen(true)}
-            className="flex-1 sm:flex-none px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-outline-white"
+            onClick={() => addToast('Expediente de documentación técnica BIM abierto.', 'info')}
           >
-            <UploadCloud className="w-4 h-4" />
-            <span>Subir / Actualizar Modelo 3D (.IFC / .GLB)</span>
+            <span>Documentación</span>
+          </button>
+
+          <button
+            className="btn-outline-white"
+            onClick={() => addToast('Histórico de auditorías de accesibilidad y CEE consultado.', 'info')}
+          >
+            <span>Auditorías</span>
+          </button>
+
+          <button
+            className="btn-primary-blue"
+            onClick={() => setIsNewIncidentModalOpen(true)}
+          >
+            <span>+ Registrar incidencia</span>
           </button>
         </div>
-      </div>
+      </section>
 
-      {/* 1. SECCIÓN PRINCIPAL: VISOR 3D DEL EDIFICIO (CENTRAL PIECE) */}
-      {activeTab === 'viewer-3d' && (
-        <div className="space-y-4">
-          {/* Quick Metrics Bar above 3D */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Incidencias Edificio</span>
-                <span className="text-xl font-extrabold text-slate-800">{buildingIncidents.length}</span>
-              </div>
-              <span className="text-xs bg-red-50 text-red-600 font-bold px-2 py-0.5 rounded">
-                {buildingIncidents.filter(i => i.status !== 'Resuelta').length} activas
-              </span>
-            </div>
+      {/* 2. BARRA DE CONTROLES DEL WORKBENCH (VISTAS, CAPAS Y ENCABEZADOS) */}
+      <section className="workbench-toolbar">
+        {/* Cruces CAD decorativas */}
+        <span className="cad-crosshair cross-head-left" aria-hidden="true">+</span>
+        <span className="cad-crosshair cross-head-div1" aria-hidden="true">+</span>
+        <span className="cad-crosshair cross-head-div2" aria-hidden="true">+ +</span>
+        <span className="cad-crosshair cross-head-right" aria-hidden="true">+</span>
 
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Modelo Compilado</span>
-                <span className="text-sm font-extrabold text-slate-800">{activeBuilding.modelVersion}</span>
-              </div>
-              <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded">
-                {activeBuilding.modelStatus}
-              </span>
-            </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Coste Estimado Total</span>
-                <span className="text-base font-extrabold text-slate-800">{totalCost} €</span>
-              </div>
-              <Euro className="w-4 h-4 text-slate-400" />
-            </div>
-
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase block">Superficie BIM</span>
-                <span className="text-sm font-extrabold text-slate-800">{activeBuilding.totalArea}</span>
-              </div>
-              <span className="text-[10px] text-slate-400 font-mono">{activeBuilding.floors} Plantas</span>
-            </div>
+        <div className="workbench-toolbar-left">
+          {/* Selector de modo de vista */}
+          <div className="view-mode-selector" role="tablist" aria-label="Modo de visualización">
+            <button
+              className={`view-mode-btn ${viewMode === '3D' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={viewMode === '3D'}
+              onClick={() => setViewMode('3D')}
+            >
+              3D
+            </button>
+            <button
+              className={`view-mode-btn ${viewMode === 'Planta' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={viewMode === 'Planta'}
+              onClick={() => setViewMode('Planta')}
+            >
+              Planta
+            </button>
+            <button
+              className={`view-mode-btn ${viewMode === 'Sección' ? 'active' : ''}`}
+              role="tab"
+              aria-selected={viewMode === 'Sección'}
+              onClick={() => setViewMode('Sección')}
+            >
+              Sección
+            </button>
           </div>
 
-          {/* Interactive 3D/2.5D Canvas */}
-          <Building3DCanvas />
+          {/* Conmutadores de disciplinas BIM */}
+          <div className="discipline-filters" role="group" aria-label="Filtros de capas arquitectónicas">
+            <label
+              className={`filter-chip ${disciplines.arq ? 'active' : ''}`}
+              onClick={() => toggleDiscipline('arq')}
+            >
+              <span className="chip-box">{disciplines.arq ? '■' : '□'}</span>
+              <span className="chip-label">Arquitectura</span>
+            </label>
 
-          {/* Incident Hotspots Quick Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                <Box className="w-4 h-4 text-blue-600" />
-                <span>Pines y Puntos Calientes Activos en el Edificio</span>
-              </span>
-              <span className="text-xs text-slate-500">
-                Haz clic en cualquier pin o tarjeta para inspeccionar su ficha técnica
-              </span>
-            </div>
+            <label
+              className={`filter-chip ${disciplines.est ? 'active' : ''}`}
+              onClick={() => toggleDiscipline('est')}
+            >
+              <span className="chip-box">{disciplines.est ? '■' : '□'}</span>
+              <span className="chip-label">Estructura</span>
+            </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {buildingIncidents.map((inc) => {
-                const isResolved = inc.status === 'Resuelta';
+            <label
+              className={`filter-chip ${disciplines.ins ? 'active' : ''}`}
+              onClick={() => toggleDiscipline('ins')}
+            >
+              <span className="chip-box">{disciplines.ins ? '■' : '□'}</span>
+              <span className="chip-label">Instalaciones</span>
+            </label>
+
+            <label
+              className={`filter-chip ${disciplines.inc ? 'active' : ''}`}
+              onClick={() => toggleDiscipline('inc')}
+            >
+              <span className="chip-box">{disciplines.inc ? '■' : '□'}</span>
+              <span className="chip-label">Incidencias</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="workbench-toolbar-right">
+          <div className="incidents-header-title">
+            <h2 className="incidents-panel-heading">Incidencias en el modelo</h2>
+            <span className="incidents-panel-count" id="active-incidents-count">
+              {buildingIncidents.length} ▲
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. WORKBENCH PRINCIPAL (CUADRÍCULA DE 3 COLUMNAS TÉCNICAS) */}
+      <div className="workbench-grid">
+        <span className="cad-crosshair cross-mid-left" aria-hidden="true">+</span>
+        <span className="cad-crosshair cross-mid-right" aria-hidden="true">+</span>
+
+        {/* COLUMNA 1 (IZQUIERDA): INFORMACIÓN TÉCNICA + PLANTAS Y ESPACIOS */}
+        <div className="panel-left-info" id="panel-left-info">
+          {/* Bloque 1: INFORMACIÓN */}
+          <div className="info-group">
+            <span className="info-group-title">INFORMACIÓN</span>
+            <dl className="info-specs-list">
+              <div className="info-spec-row">
+                <dt className="spec-label">Código UA</dt>
+                <dd className="spec-val">{activeBuilding.code}</dd>
+              </div>
+              <div className="info-spec-row">
+                <dt className="spec-label">Año</dt>
+                <dd className="spec-val">{activeBuilding.year}</dd>
+              </div>
+              <div className="info-spec-row">
+                <dt className="spec-label">Superficie</dt>
+                <dd className="spec-val">{activeBuilding.totalArea}</dd>
+              </div>
+              <div className="info-spec-row">
+                <dt className="spec-label">Plantas</dt>
+                <dd className="spec-val">{activeBuilding.floorsText}</dd>
+              </div>
+              <div className="info-spec-row">
+                <dt className="spec-label">Uso</dt>
+                <dd className="spec-val">{activeBuilding.use}</dd>
+              </div>
+              <div className="info-spec-row">
+                <dt className="spec-label">Calificación energética</dt>
+                <dd className="spec-val spec-cee-highlight">{activeBuilding.cee}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <hr className="info-divider" />
+
+          {/* Bloque 2: PLANTAS Y ESPACIOS */}
+          <div className="info-group">
+            <span className="info-group-title">PLANTAS Y ESPACIOS</span>
+            <div className="levels-tree" id="levels-tree" role="tree">
+              {BUILDING_LEVELS.map((lvl) => {
+                const isActive = activeLevel === lvl.code;
+
+                if (isActive && lvl.subspaces) {
+                  return (
+                    <div className="level-card-selected" key={lvl.code} id="level-p2-card">
+                      <div
+                        className="level-row active"
+                        role="treeitem"
+                        aria-expanded="true"
+                        onClick={() => setActiveLevel(lvl.code)}
+                      >
+                        <span className="level-code">{lvl.code}</span>
+                        <span className="level-name">{lvl.name}</span>
+                        <span className="level-height">{lvl.height}</span>
+                      </div>
+
+                      <div className="level-subspaces-list">
+                        {lvl.subspaces.map((sub, sIdx) => (
+                          <div className="subspace-row" key={sIdx}>
+                            <span className="subspace-name">{sub.name}</span>
+                            <span className="subspace-area">{sub.area}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
-                    key={inc.id}
-                    onClick={() => handleSelectIncident(inc)}
-                    className="p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:shadow-sm bg-slate-50/50 hover:bg-white transition-all cursor-pointer flex flex-col justify-between space-y-2 group"
+                    key={lvl.code}
+                    className={`level-row ${isActive ? 'active' : ''}`}
+                    role="treeitem"
+                    onClick={() => setActiveLevel(lvl.code)}
                   >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className={`text-xs font-black font-mono px-2 py-0.5 rounded ${
-                          isResolved
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : inc.priority === 'Alta'
-                            ? 'bg-red-100 text-red-800'
-                            : inc.priority === 'Media'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}
-                      >
-                        {inc.codeNumber}
-                      </span>
-                      <span className="text-[11px] font-bold text-slate-500">
-                        P{inc.floor} · {inc.roomName}
-                      </span>
-                    </div>
-
-                    <p className="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition-colors line-clamp-1">
-                      {inc.title}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                      <span>{inc.status}</span>
-                      <span className="font-semibold text-slate-700">
-                        {inc.estimatedCost ? `${inc.estimatedCost} €` : 'Sin coste'}
-                      </span>
-                    </div>
+                    <span className="level-code">{lvl.code}</span>
+                    <span className="level-name">{lvl.name}</span>
+                    <span className="level-height">{lvl.height}</span>
                   </div>
                 );
               })}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* 2. SECCIÓN: LISTA DE INCIDENCIAS */}
-      {activeTab === 'incidents-list' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Incidencias de {activeBuilding.name}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Gestión operativa, asignación de costes y cambios de estado
-              </p>
+          <hr className="info-divider" />
+
+          {/* Bloque 3: MINI VENTANA DE CARGA / SINCRONIZACIÓN BIM (Animación logo_carga.png) */}
+          <div className="mini-loading-window" id="mini-loading-window">
+            <div className="hud-scan-line" aria-hidden="true"></div>
+
+            <div className="mini-loading-header">
+              <span className="mini-loading-title">SINCRONIZACIÓN BIM</span>
+              <span className="mini-loading-badge" id="sync-badge-live">
+                <span className="sync-pulse-dot"></span>
+                <span>En vivo</span>
+              </span>
             </div>
 
-            {/* Quick Filters */}
-            <div className="flex items-center gap-2">
-              <select
-                value={filterPriority}
-                onChange={(e) => setFilterPriority(e.target.value)}
-                className="text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg font-medium"
-              >
-                <option value="Todos">Todas las prioridades</option>
-                <option value="Alta">Alta</option>
-                <option value="Media">Media</option>
-                <option value="Baja">Baja</option>
-              </select>
+            <div className="mini-loading-body">
+              <div className="mini-logo-container">
+                <div className="sonar-wave sonar-1" aria-hidden="true"></div>
+                <div className="sonar-wave sonar-2" aria-hidden="true"></div>
+                <div className="orbital-tech-ring" aria-hidden="true">
+                  <span className="orbital-beacon-dot"></span>
+                </div>
+                <img
+                  src="/logo_carga.png"
+                  alt="Cargando sincronización BIM"
+                  className="logo-cargando"
+                  id="panel-logo-cargando"
+                />
+              </div>
 
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg font-medium"
+              <div className="mini-loading-details">
+                <div className="mini-loading-title-row">
+                  <span className="mini-loading-label">Gemelo digital activo</span>
+                  <span className="sync-percent-counter">99.4%</span>
+                </div>
+                <span className="mini-loading-subtext">{activeBuilding.modelSize} verificadas</span>
+                <div className="mini-progress-bar">
+                  <div className="mini-progress-fill" style={{ width: '99.4%' }}></div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mini-loading-footer">
+              <span className="mini-loading-ping">
+                <span className="ping-signal-icon">⚡</span>
+                <span>18 ms</span>
+              </span>
+              <button
+                className="btn-mini-refresh"
+                onClick={() => addToast('Sincronización forzada con el repositorio IFC completada.', 'success')}
               >
-                <option value="Todos">Todos los estados</option>
-                <option value="Abierta">Abierta</option>
-                <option value="En proceso">En proceso</option>
-                <option value="Resuelta">Resuelta</option>
-              </select>
+                <span>Sincronizar</span>
+              </button>
             </div>
           </div>
-
-          {/* Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
-                <tr>
-                  <th className="p-3.5">Código</th>
-                  <th className="p-3.5">Ubicación</th>
-                  <th className="p-3.5">Título / Problema</th>
-                  <th className="p-3.5">Prioridad</th>
-                  <th className="p-3.5">Estado</th>
-                  <th className="p-3.5">Notificante</th>
-                  <th className="p-3.5 text-right">Coste (€)</th>
-                  <th className="p-3.5 text-center">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredIncidents.map((inc) => (
-                  <tr
-                    key={inc.id}
-                    onClick={() => handleSelectIncident(inc)}
-                    className="hover:bg-slate-50/80 cursor-pointer transition-colors"
-                  >
-                    <td className="p-3.5 font-mono font-bold text-blue-600">{inc.codeNumber}</td>
-                    <td className="p-3.5">
-                      <span className="font-bold text-slate-800">Planta {inc.floor}</span> · {inc.roomName}
-                    </td>
-                    <td className="p-3.5 font-medium text-slate-800">{inc.title}</td>
-                    <td className="p-3.5">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          inc.priority === 'Alta'
-                            ? 'bg-red-100 text-red-700'
-                            : inc.priority === 'Media'
-                            ? 'bg-amber-100 text-amber-700'
-                            : 'bg-blue-100 text-blue-700'
-                        }`}
-                      >
-                        {inc.priority}
-                      </span>
-                    </td>
-                    <td className="p-3.5">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          inc.status === 'Resuelta'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : inc.status === 'En proceso'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {inc.status}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-slate-600">{inc.reporter}</td>
-                    <td className="p-3.5 text-right font-bold text-slate-800">
-                      {inc.estimatedCost ? `${inc.estimatedCost} €` : '—'}
-                    </td>
-                    <td className="p-3.5 text-center">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSelectIncident(inc);
-                        }}
-                        className="px-2.5 py-1 text-xs font-semibold text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-600 hover:text-white transition-colors"
-                      >
-                        Abrir Ficha
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
-      )}
 
-      {/* 3. SECCIÓN: GESTIÓN DEL MODELO 3D */}
-      {activeTab === 'model-bim' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Gestión del Modelo 3D BIM — {activeBuilding.name}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Historial de revisiones geométricas y capas paramétricas
-              </p>
-            </div>
+        {/* COLUMNA 2 (CENTRAL): VISOR 3D WEBGL INTERACTIVO */}
+        <div className="viewport-3d-wrapper" id="viewport-canvas-container">
+          {/* Badge superior izquierda */}
+          <div className="bim-file-badge" id="bim-file-badge">
+            <span className="bim-file-name">{activeBuilding.modelVersion}</span>
+            <span className="bim-file-details">IFC4 · {activeBuilding.modelSize}</span>
+            <span className="bim-file-view">
+              Vista axonométrica · Planta {activeLevel}
+            </span>
+          </div>
+
+          {/* Barra de herramientas flotante lateral izquierda */}
+          <div className="floating-viewport-tools" aria-label="Herramientas del visor 3D">
             <button
-              onClick={() => setIsUploadModelModalOpen(true)}
-              className="px-3.5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1.5"
+              className="viewport-tool-btn"
+              title="Acercar zoom (+)"
+              onClick={() => addToast('Zoom ampliado', 'info')}
             >
-              <UploadCloud className="w-4 h-4" />
-              <span>Subir Nueva Versión</span>
+              <span>+</span>
+            </button>
+            <button
+              className="viewport-tool-btn"
+              title="Alejar zoom (−)"
+              onClick={() => addToast('Zoom reducido', 'info')}
+            >
+              <span>−</span>
+            </button>
+            <button
+              className="viewport-tool-btn"
+              title="Reiniciar orientación 3D"
+              onClick={() => addToast('Orientación 3D centrada', 'info')}
+            >
+              <span>↻</span>
+            </button>
+            <button
+              className="viewport-tool-btn"
+              title="Ajustar edificio a pantalla"
+              onClick={() => addToast('Ajustado a encuadre', 'info')}
+            >
+              <span>⛶</span>
+            </button>
+            <button
+              className="viewport-tool-btn"
+              title="Medir distancias y cotas"
+              onClick={() => addToast('Herramienta de cota activa', 'info')}
+            >
+              <span>📏</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Capas BIM activas */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3 text-xs">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-600" />
-                <span>Capas y Disciplinas BIM Sincronizadas</span>
-              </h3>
-              {[
-                { name: 'Arquitectura y Tabiquería', format: 'IfcWall / IfcSpace', active: true, count: '142 elementos' },
-                { name: 'Climatización y Ventilación (HVAC)', format: 'IfcDuctSegment / IfcFlowTerminal', active: true, count: '68 unidades' },
-                { name: 'Instalación Eléctrica y Alumbrado', format: 'IfcLightFixture / IfcCableCarrier', active: true, count: '210 puntos' },
-                { name: 'Fontanería y Evacuación', format: 'IfcSanitaryTerminal / IfcPipe', active: true, count: '45 aparatos' },
-              ].map((layer, idx) => (
-                <div key={idx} className="p-2.5 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
-                  <div>
-                    <span className="font-bold text-slate-800 block">{layer.name}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">{layer.format}</span>
-                  </div>
-                  <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-                    {layer.count}
-                  </span>
-                </div>
-              ))}
+          {/* Guías de cotas de nivel en elevación */}
+          <div className="elevation-datums-overlay" aria-hidden="true">
+            <div className="datum-item datum-cub">
+              <span className="datum-tag">CUB +15,00</span>
+              <span className="datum-dash-line"></span>
             </div>
-
-            {/* Historial de versiones */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3 text-xs">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-                <History className="w-4 h-4 text-blue-600" />
-                <span>Historial de Versiones IFC / GLB</span>
-              </h3>
-              {[
-                { version: 'v2.4 (Actual)', date: '18 Nov 2026', author: 'Ana Martínez', desc: 'Revisión MEP planta 2 y 3. Incorporación de splits Daikin.' },
-                { version: 'v2.3', date: '04 Nov 2026', author: 'Ana Martínez', desc: 'Ajuste de tabiquería en Aula Magna y laboratorios.' },
-                { version: 'v2.0', date: '15 Oct 2026', author: 'Oficina Técnica UA', desc: 'Carga inicial del gemelo digital IFC4.' },
-              ].map((rev, idx) => (
-                <div key={idx} className="p-2.5 bg-white rounded-lg border border-slate-200">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-slate-900">{rev.version}</span>
-                    <span className="text-[10px] text-slate-400">{rev.date}</span>
-                  </div>
-                  <p className="text-slate-600 text-[11px] mb-1">{rev.desc}</p>
-                  <span className="text-[10px] text-blue-600 font-medium">Por: {rev.author}</span>
-                </div>
-              ))}
+            <div className="datum-item datum-p3">
+              <span className="datum-tag">P3 +11,40</span>
+              <span className="datum-dash-line"></span>
+            </div>
+            <div className={`datum-item datum-p2 ${activeLevel === 'P2' ? 'active' : ''}`}>
+              <span className="datum-tag-box">P2 +7,80</span>
+              <span className="datum-dash-line"></span>
+            </div>
+            <div className="datum-item datum-p1">
+              <span className="datum-tag">P1 +4,20</span>
+              <span className="datum-dash-line"></span>
+            </div>
+            <div className="datum-item datum-pb">
+              <span className="datum-tag">PB ±0,00</span>
+              <span className="datum-dash-line"></span>
+            </div>
+            <div className="datum-item datum-s1">
+              <span className="datum-tag">S-1 -3,60</span>
+              <span className="datum-dash-line"></span>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* 4. SECCIÓN: HISTORIAL DE MANTENIMIENTO */}
-      {activeTab === 'maintenance-history' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Historial de Mantenimiento Preventivo y Correctivo
-            </h2>
-            <p className="text-xs text-slate-500">
-              Registro histórico de actuaciones, costes y verificaciones técnicas
-            </p>
+          {/* Cotas de dimensión arquitectónica */}
+          <div className="dimension-callouts-overlay" aria-hidden="true">
+            <div className="dim-callout dim-width">
+              <span className="dim-line-tick"></span>
+              <span className="dim-label">48,00 m</span>
+              <span className="dim-line-tick"></span>
+            </div>
+            <div className="dim-callout dim-depth">
+              <span className="dim-line-tick"></span>
+              <span className="dim-label">22,00 m</span>
+              <span className="dim-line-tick"></span>
+            </div>
+            <div className="dim-callout dim-ground">
+              <span className="dim-label">Rasante ±0,00</span>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {[
-              { id: 'OT-8821', title: 'Sustitución bombín cerradura antipánico', room: 'Entrada Principal (Planta 0)', date: '16 Nov 2026', cost: '85 €', status: 'Verificada y Cerrada', tech: 'Ana Martínez' },
-              { id: 'OT-8794', title: 'Limpieza y desinfección filtros Fan-coils', room: 'Aula Magna y Aulas P1', date: '02 Nov 2026', cost: '420 €', status: 'Verificada y Cerrada', tech: 'Ana Martínez' },
-              { id: 'OT-8710', title: 'Calibración luminarias de emergencia P0-P3', room: 'Todas las plantas', date: '14 Oct 2026', cost: '210 €', status: 'Verificada y Cerrada', tech: 'Carlos Ruiz' }
-            ].map((item) => (
-              <div key={item.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-                <div>
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-mono font-bold text-blue-600">{item.id}</span>
-                    <span className="font-bold text-slate-900">{item.title}</span>
-                  </div>
-                  <div className="text-slate-500 text-[11px]">
-                    Ubicación: <strong className="text-slate-700">{item.room}</strong> · Realizada el: {item.date}
-                  </div>
-                </div>
+          {/* Gizmo de coordenadas XYZ y escala arquitectónica */}
+          <div className="viewport-bottom-right-widgets">
+            <div className="axis-gizmo-container" title="Ejes de coordenadas IFC">
+              <svg className="axis-gizmo-svg" width="54" height="54" viewBox="0 0 60 60" fill="none">
+                <line x1="26" y1="46" x2="26" y2="8" stroke="#3b82f6" strokeWidth="1.8" />
+                <polygon points="26,4 23,10 29,10" fill="#3b82f6" />
+                <text x="32" y="12" fontFamily="'Plus Jakarta Sans', monospace" fontSize="10" fill="#3b82f6">Z</text>
 
-                <div className="flex items-center gap-4 self-end sm:self-auto">
-                  <div className="text-right">
-                    <span className="font-extrabold text-slate-800 text-sm block">{item.cost}</span>
-                    <span className="text-[10px] text-emerald-600 font-bold">{item.status}</span>
-                  </div>
-                </div>
+                <line x1="26" y1="46" x2="4" y2="54" stroke="#ef4444" strokeWidth="1.8" />
+                <polygon points="2,55 7,51 8,57" fill="#ef4444" />
+                <text x="3" y="47" fontFamily="'Plus Jakarta Sans', monospace" fontSize="10" fill="#ef4444">X</text>
+
+                <line x1="26" y1="46" x2="52" y2="40" stroke="#10b981" strokeWidth="1.8" />
+                <polygon points="56,39 50,37 51,43" fill="#10b981" />
+                <text x="50" y="34" fontFamily="'Plus Jakarta Sans', monospace" fontSize="10" fill="#10b981">Y</text>
+              </svg>
+            </div>
+
+            <div className="scale-bar-badge">
+              <div className="scale-bar-graphic">
+                <span className="scale-tick-left"></span>
+                <span className="scale-line-bar"></span>
+                <span className="scale-tick-right"></span>
               </div>
-            ))}
+              <span className="scale-text">5 m</span>
+              <span className="scale-ratio">Escala 1:200</span>
+              <span className="scale-north">N ↑</span>
+            </div>
+          </div>
+
+          {/* Lienzo arquitectónico interactivo */}
+          <Building3DCanvas />
+
+          {/* Capa de Hotspots / Pines interactivos */}
+          {disciplines.inc && (
+            <div className="hotspots-layer" id="hotspots-layer">
+              {buildingIncidents.map((inc) => {
+                const isSelected = String(selectedIncidentId) === String(inc.id);
+
+                return (
+                  <button
+                    key={inc.id}
+                    className={`hotspot-bubble ${isSelected ? 'active' : ''}`}
+                    style={inc.hotspotPos}
+                    onClick={() => handleSelectIncident(inc)}
+                    aria-label={`Incidencia ${inc.num}: ${inc.title}`}
+                  >
+                    <span className="hotspot-number">{inc.num}</span>
+                    {inc.num === 1 && <span className="hotspot-leader-line"></span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* COLUMNA 3 (DERECHA): LISTA DE INCIDENCIAS + ELEMENTO SELECCIONADO */}
+        <div className="panel-right-incidents" id="panel-right-incidents">
+          {/* SECCIÓN SUPERIOR: LISTA DE INCIDENCIAS EN EL MODELO */}
+          <div className="incidents-scroll-list" id="incidents-scroll-list" role="list">
+            {buildingIncidents.map((inc) => {
+              const isSelected = String(selectedIncidentId) === String(inc.id);
+
+              return (
+                <div
+                  key={inc.id}
+                  className={`incident-card-item ${isSelected ? 'active' : ''}`}
+                  onClick={() => handleSelectIncident(inc)}
+                  role="listitem"
+                  tabIndex={0}
+                >
+                  <div className="card-item-left">
+                    <div className={`incident-num-badge ${isSelected ? 'badge-active' : ''}`}>
+                      {inc.num}
+                    </div>
+                  </div>
+                  <div className="card-item-body">
+                    <h3 className="incident-item-title">{inc.title}</h3>
+                    <div className="incident-item-tags">
+                      <span className={`priority-indicator priority-${inc.severity}`}>
+                        <span className="signal-bars">
+                          <span className={`bar ${inc.bars >= 1 ? 'filled' : 'empty'}`}></span>
+                          <span className={`bar ${inc.bars >= 2 ? 'filled' : 'empty'}`}></span>
+                          <span className={`bar ${inc.bars >= 3 ? 'filled' : 'empty'}`}></span>
+                          <span className={`bar ${inc.bars >= 4 ? 'filled' : 'empty'}`}></span>
+                        </span>
+                        <span className="priority-label">{inc.severityLabel}</span>
+                      </span>
+                      <span className="item-tag-separator">·</span>
+                      <span className="item-location-text">{inc.location}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* SECCIÓN INFERIOR: ELEMENTO SELECCIONADO (TABLA DE PROPIEDADES IFC) */}
+          <div className="selected-element-block" id="selected-element-block">
+            <span className="cad-crosshair cross-bot-left" aria-hidden="true">+</span>
+            <span className="cad-crosshair cross-bot-right" aria-hidden="true">+</span>
+
+            <div className="selected-element-header">
+              <h3 className="selected-element-title">Elemento seleccionado</h3>
+              <button
+                className="btn-link-action"
+                id="btn-view-incident-details"
+                onClick={() => setIsDetailsModalOpen(true)}
+              >
+                Ver incidencia
+              </button>
+            </div>
+
+            <dl className="ifc-properties-table" id="ifc-properties-table">
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">Clase IFC</dt>
+                <dd className="ifc-prop-desc">{selectedIncident.ifcClass}</dd>
+              </div>
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">Elemento</dt>
+                <dd className="ifc-prop-desc">{selectedIncident.element}</dd>
+              </div>
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">GlobalId</dt>
+                <dd className="ifc-prop-desc code-globalid">{selectedIncident.globalId}</dd>
+              </div>
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">Modelo / material</dt>
+                <dd className="ifc-prop-desc">{selectedIncident.modelMaterial}</dd>
+              </div>
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">Nivel</dt>
+                <dd className="ifc-prop-desc">{selectedIncident.level}</dd>
+              </div>
+              <div className="ifc-prop-row">
+                <dt className="ifc-prop-term">Última inspección</dt>
+                <dd className="ifc-prop-desc">{selectedIncident.lastInspection}</dd>
+              </div>
+            </dl>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Slide-out Inspector Drawer */}
-      <IncidentInspector />
-    </div>
+      {/* Barra inferior con cruces CAD */}
+      <div className="workbench-bottom-bar" aria-hidden="true">
+        <span className="cad-crosshair cross-foot-left">+</span>
+        <span className="cad-crosshair cross-foot-mid">+ +</span>
+        <span className="cad-crosshair cross-foot-right">+ +</span>
+      </div>
+    </main>
   );
 };

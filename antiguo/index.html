@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SitePilot - Biblioteca General | Universidad de Alicante</title>
+  <meta name="description" content="Plataforma BIM de gestión de incidencias, auditorías y gemelo digital arquitectónico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Overlay para menú móvil / modales -->
+  <div class="backdrop" id="app-backdrop"></div>
+
+  <div class="app-shell">
+    <!-- ====================================================================
+         1. CABECERA SUPERIOR GLOBAL (TOPBAR)
+         ==================================================================== -->
+    <header class="topbar" id="topbar">
+      <!-- Sección Marca (Ancho alineado con la barra lateral) -->
+      <div class="topbar-brand-area">
+        <button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Abrir menú de navegación">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <a href="#" class="brand-link" id="brand-link" title="SitePilot">
+          <img src="logo.png" alt="SitePilot - Isologo y Tipografía" class="brand-logo" id="brand-logo">
+        </a>
+      </div>
+
+      <!-- Sección Central: Migas de pan (Breadcrumbs) -->
+      <div class="topbar-breadcrumbs">
+        <span class="crumb crumb-org">Universidad de Alicante</span>
+        <span class="crumb-separator">/</span>
+        <span class="crumb crumb-section">Edificios</span>
+        <span class="crumb-separator">/</span>
+        <span class="crumb crumb-current">Biblioteca General</span>
+      </div>
+
+      <!-- Sección Derecha: Búsqueda global, acciones y usuario -->
+      <div class="topbar-actions">
+        <!-- Barra de búsqueda rápida con atajo de teclado ⌘K -->
+        <div class="search-box-wrapper" id="search-box-wrapper">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" class="search-input" id="global-search-input" placeholder="Buscar edificios, incidencias, documentos..." autocomplete="off">
+          <kbd class="shortcut-badge">⌘K</kbd>
+        </div>
+
+        <!-- Botón de notificaciones -->
+        <button class="topbar-icon-btn" id="btn-notifications" aria-label="Notificaciones" title="Notificaciones">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+        </button>
+
+        <!-- Botón de añadir rápido -->
+        <button class="topbar-icon-btn" id="btn-quick-add" aria-label="Añadir rápido" title="Añadir rápido">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+
+        <!-- Chip de Perfil de Usuario -->
+        <div class="user-profile-chip" id="user-profile-chip">
+          <div class="user-avatar-square">LM</div>
+          <div class="user-info-text">
+            <span class="user-full-name">Laura Martín</span>
+            <span class="user-department">Servicio de Infraestructuras · UA</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <!-- ====================================================================
+           2. BARRA LATERAL (SIDEBAR DE NAVEGACIÓN)
+           ==================================================================== -->
+      <aside class="sidebar" id="sidebar">
+        <!-- Bloque CARTERA -->
+        <div class="sidebar-section">
+          <span class="section-label">CARTERA</span>
+          <div class="cartera-card" id="cartera-selector">
+            <span class="cartera-title">Universidad de Alicante · 3 edificios</span>
+            <svg class="cartera-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="7 15 12 20 17 15"></polyline>
+              <polyline points="7 9 12 4 17 9"></polyline>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Bloque GESTIÓN -->
+        <div class="sidebar-section nav-section">
+          <span class="section-label">GESTIÓN</span>
+          <nav class="sidebar-menu">
+            <a href="#" class="sidebar-nav-item" data-view="panel">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7"></rect>
+                <rect x="14" y="3" width="7" height="7"></rect>
+                <rect x="14" y="14" width="7" height="7"></rect>
+                <rect x="3" y="14" width="7" height="7"></rect>
+              </svg>
+              <span class="nav-text">Panel general</span>
+            </a>
+
+            <a href="#" class="sidebar-nav-item active" data-view="edificios">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect>
+                <line x1="9" y1="6" x2="9.01" y2="6"></line>
+                <line x1="15" y1="6" x2="15.01" y2="6"></line>
+                <line x1="9" y1="11" x2="9.01" y2="11"></line>
+                <line x1="15" y1="11" x2="15.01" y2="11"></line>
+                <line x1="9" y1="16" x2="9.01" y2="16"></line>
+                <line x1="15" y1="16" x2="15.01" y2="16"></line>
+              </svg>
+              <span class="nav-text">Edificios</span>
+            </a>
+
+            <a href="#" class="sidebar-nav-item" data-view="incidencias">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <span class="nav-text">Incidencias</span>
+              <span class="sidebar-count-badge" id="total-incidents-badge">27</span>
+            </a>
+
+            <a href="#" class="sidebar-nav-item" data-view="auditorias">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+              <span class="nav-text">Auditorías</span>
+            </a>
+
+            <a href="#" class="sidebar-nav-item" data-view="documentacion">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+                <polyline points="10 9 9 9 8 9"></polyline>
+              </svg>
+              <span class="nav-text">Documentación e IA</span>
+            </a>
+
+            <a href="#" class="sidebar-nav-item" data-view="trazabilidad">
+              <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+                <path d="M2 12A10 10 0 0 1 12 2"></path>
+              </svg>
+              <span class="nav-text">Trazabilidad</span>
+            </a>
+          </nav>
+        </div>
+
+        <!-- Pie de la barra lateral -->
+        <div class="sidebar-footer">
+          <a href="#" class="sidebar-nav-item footer-item" id="nav-settings">
+            <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span class="nav-text">Configuración</span>
+          </a>
+
+          <a href="#" class="sidebar-nav-item footer-item" id="nav-help">
+            <svg class="nav-svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span class="nav-text">Ayuda y soporte</span>
+          </a>
+
+          <!-- Estado de sincronización de modelos -->
+          <div class="sidebar-sync-status">
+            <span class="sync-dot"></span>
+            <span class="sync-text">Modelos sincronizados · hace 4 min</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ====================================================================
+           3. CONTENIDO PRINCIPAL: CABECERA DEL EDIFICIO + WORKBENCH BIM 3D
+           ==================================================================== -->
+      <main class="main-content" id="main-content">
+        <!-- CABECERA DEL EDIFICIO -->
+        <section class="building-header">
+          <div class="building-header-left">
+            <div class="building-title-row">
+              <h1 class="building-title">Biblioteca General</h1>
+              <span class="building-tag tag-type">Biblioteca</span>
+              <span class="building-tag tag-cee">CEE B</span>
+            </div>
+            <p class="building-meta">
+              Campus de San Vicente del Raspeig, Alicante · 15.200 m² · Modelo BG-BIM-Federado.ifc v12
+            </p>
+          </div>
+
+          <div class="building-header-actions">
+            <button class="btn-outline-white" id="btn-doc-modal">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+              <span>Documentación</span>
+            </button>
+
+            <button class="btn-outline-white" id="btn-audit-modal">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <polyline points="9 12 11 14 15 10"></polyline>
+              </svg>
+              <span>Auditorías</span>
+            </button>
+
+            <button class="btn-primary-blue" id="btn-register-incident">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Registrar incidencia</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- BARRA DE CONTROLES DEL WORKBENCH (VISTAS, CAPAS Y ENCABEZADOS) -->
+        <section class="workbench-toolbar">
+          <!-- Marcas de cruces CAD decorativas superiores -->
+          <span class="cad-crosshair cross-head-left" aria-hidden="true">+</span>
+          <span class="cad-crosshair cross-head-div1" aria-hidden="true">+</span>
+          <span class="cad-crosshair cross-head-div2" aria-hidden="true">+ +</span>
+          <span class="cad-crosshair cross-head-right" aria-hidden="true">+</span>
+
+          <div class="workbench-toolbar-left">
+            <!-- Selector de modo de vista -->
+            <div class="view-mode-selector" role="tablist" aria-label="Modo de visualización">
+              <button class="view-mode-btn active" role="tab" aria-selected="true" id="btn-view-3d">3D</button>
+              <button class="view-mode-btn" role="tab" aria-selected="false" id="btn-view-plan">Planta</button>
+              <button class="view-mode-btn" role="tab" aria-selected="false" id="btn-view-section">Sección</button>
+            </div>
+
+            <!-- Conmutadores de disciplinas BIM -->
+            <div class="discipline-filters" role="group" aria-label="Filtros de capas arquitectónicas">
+              <label class="filter-chip active" id="chip-filter-arq">
+                <input type="checkbox" checked id="toggle-filter-arq">
+                <span class="chip-box">■</span>
+                <span class="chip-label">Arquitectura</span>
+              </label>
+
+              <label class="filter-chip" id="chip-filter-est">
+                <input type="checkbox" id="toggle-filter-est">
+                <span class="chip-box">□</span>
+                <span class="chip-label">Estructura</span>
+              </label>
+
+              <label class="filter-chip" id="chip-filter-ins">
+                <input type="checkbox" id="toggle-filter-ins">
+                <span class="chip-box">□</span>
+                <span class="chip-label">Instalaciones</span>
+              </label>
+
+              <label class="filter-chip active" id="chip-filter-inc">
+                <input type="checkbox" checked id="toggle-filter-inc">
+                <span class="chip-box">■</span>
+                <span class="chip-label">Incidencias</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="workbench-toolbar-right">
+            <div class="incidents-header-title">
+              <h2 class="incidents-panel-heading">Incidencias en el modelo</h2>
+              <span class="incidents-panel-count" id="active-incidents-count">7 ▲</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ====================================================================
+             4. WORKBENCH PRINCIPAL (CUADRÍCULA DE 3 COLUMNAS TÉCNICAS)
+             ==================================================================== -->
+        <div class="workbench-grid">
+          <!-- Marcas de cruces CAD intermedias -->
+          <span class="cad-crosshair cross-mid-left" aria-hidden="true">+</span>
+          <span class="cad-crosshair cross-mid-right" aria-hidden="true">+</span>
+
+          <!-- ================================================================
+               COLUMNA 1 (IZQUIERDA): INFORMACIÓN TÉCNICA + PLANTAS Y ESPACIOS
+               ================================================================ -->
+          <div class="panel-left-info" id="panel-left-info">
+            <!-- Bloque 1: INFORMACIÓN -->
+            <div class="info-group">
+              <span class="info-group-title">INFORMACIÓN</span>
+              <dl class="info-specs-list">
+                <div class="info-spec-row">
+                  <dt class="spec-label">Código UA</dt>
+                  <dd class="spec-val">0017·BG</dd>
+                </div>
+                <div class="info-spec-row">
+                  <dt class="spec-label">Año</dt>
+                  <dd class="spec-val">1998 · rehab. 2021</dd>
+                </div>
+                <div class="info-spec-row">
+                  <dt class="spec-label">Superficie</dt>
+                  <dd class="spec-val">15.200 m²</dd>
+                </div>
+                <div class="info-spec-row">
+                  <dt class="spec-label">Plantas</dt>
+                  <dd class="spec-val">S-1 + PB + 3</dd>
+                </div>
+                <div class="info-spec-row">
+                  <dt class="spec-label">Uso</dt>
+                  <dd class="spec-val">Biblioteca</dd>
+                </div>
+                <div class="info-spec-row">
+                  <dt class="spec-label">Calificación energética</dt>
+                  <dd class="spec-val spec-cee-highlight">B</dd>
+                </div>
+              </dl>
+            </div>
+
+            <hr class="info-divider">
+
+            <!-- Bloque 2: PLANTAS Y ESPACIOS -->
+            <div class="info-group">
+              <span class="info-group-title">PLANTAS Y ESPACIOS</span>
+              <div class="levels-tree" id="levels-tree" role="tree">
+                <!-- Nivel CUB -->
+                <div class="level-row" data-level="CUB" role="treeitem">
+                  <span class="level-code">CUB</span>
+                  <span class="level-name">Cubierta</span>
+                  <span class="level-height">+15,00</span>
+                </div>
+
+                <!-- Nivel P3 -->
+                <div class="level-row" data-level="P3" role="treeitem">
+                  <span class="level-code">P3</span>
+                  <span class="level-name">Planta 3</span>
+                  <span class="level-height">+11,40</span>
+                </div>
+
+                <!-- Nivel P2 (ACTIVA Y EXPANDIDA EN EL MOCKUP) -->
+                <div class="level-card-selected" id="level-p2-card">
+                  <div class="level-row active" data-level="P2" role="treeitem" aria-expanded="true">
+                    <span class="level-code">P2</span>
+                    <span class="level-name">Planta 2</span>
+                    <span class="level-height">+7,80</span>
+                  </div>
+
+                  <!-- Sub-espacios interiores de Planta 2 -->
+                  <div class="level-subspaces-list">
+                    <div class="subspace-row">
+                      <span class="subspace-name">Sala de lectura 2A</span>
+                      <span class="subspace-area">1012 m²</span>
+                    </div>
+                    <div class="subspace-row">
+                      <span class="subspace-name">Núcleo</span>
+                      <span class="subspace-area">405 m²</span>
+                    </div>
+                    <div class="subspace-row">
+                      <span class="subspace-name">Fondo especializado 2B</span>
+                      <span class="subspace-area">607 m²</span>
+                    </div>
+                    <div class="subspace-row">
+                      <span class="subspace-name">Escalera protegida E2</span>
+                      <span class="subspace-area">405 m²</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Nivel P1 -->
+                <div class="level-row" data-level="P1" role="treeitem">
+                  <span class="level-code">P1</span>
+                  <span class="level-name">Planta 1</span>
+                  <span class="level-height">+4,20</span>
+                </div>
+
+                <!-- Nivel PB -->
+                <div class="level-row" data-level="PB" role="treeitem">
+                  <span class="level-code">PB</span>
+                  <span class="level-name">Planta baja</span>
+                  <span class="level-height">±0,00</span>
+                </div>
+
+                <!-- Nivel S-1 -->
+                <div class="level-row" data-level="S-1" role="treeitem">
+                  <span class="level-code">S-1</span>
+                  <span class="level-name">Sótano -1</span>
+                  <span class="level-height">-3,60</span>
+                </div>
+              </div>
+            </div>
+
+            <hr class="info-divider">
+
+            <!-- Bloque 3: MINI VENTANA DE CARGA / SINCRONIZACIÓN BIM (Animación logo_carga.png) -->
+            <div class="mini-loading-window" id="mini-loading-window">
+              <!-- Línea de escaneo láser HUD animada -->
+              <div class="hud-scan-line" aria-hidden="true"></div>
+
+              <div class="mini-loading-header">
+                <span class="mini-loading-title">SINCRONIZACIÓN BIM</span>
+                <span class="mini-loading-badge" id="sync-badge-live">
+                  <span class="sync-pulse-dot"></span>
+                  <span id="sync-badge-text">En vivo</span>
+                </span>
+              </div>
+
+              <div class="mini-loading-body">
+                <div class="mini-logo-container">
+                  <!-- Ondas de sonar / radar concéntricas -->
+                  <div class="sonar-wave sonar-1" aria-hidden="true"></div>
+                  <div class="sonar-wave sonar-2" aria-hidden="true"></div>
+                  <!-- Anillo orbital técnico exterior girando en sentido opuesto -->
+                  <div class="orbital-tech-ring" aria-hidden="true">
+                    <span class="orbital-beacon-dot"></span>
+                  </div>
+                  <!-- Isólogo animado con rotación cinética 3D y brillo de energía -->
+                  <img src="logo_carga.png" alt="Cargando sincronización BIM" class="logo-cargando" id="panel-logo-cargando">
+                </div>
+
+                <div class="mini-loading-details">
+                  <div class="mini-loading-title-row">
+                    <span class="mini-loading-label" id="mini-loading-label">Gemelo digital activo</span>
+                    <span class="sync-percent-counter" id="sync-percent-counter">99.4%</span>
+                  </div>
+                  <span class="mini-loading-subtext" id="mini-loading-subtext">48.212 entidades IFC verificadas</span>
+                  <div class="mini-progress-bar">
+                    <div class="mini-progress-fill" id="mini-progress-fill"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mini-loading-footer">
+                <span class="mini-loading-ping" id="mini-loading-ping">
+                  <span class="ping-signal-icon">⚡</span>
+                  <span id="mini-ping-val">18 ms</span>
+                </span>
+                <button class="btn-mini-refresh" id="btn-mini-refresh" title="Forzar sincronización de modelo">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                  </svg>
+                  <span>Sincronizar</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================================
+               COLUMNA 2 (CENTRAL): VISOR 3D WEBGL INTERACTIVO
+               ================================================================ -->
+          <div class="viewport-3d-wrapper" id="viewport-canvas-container">
+            <!-- Lienzo WebGL Three.js -->
+            <canvas id="webgl-3d-canvas" class="webgl-3d-canvas"></canvas>
+
+            <!-- Pantalla de carga del modelo 3D con logo_carga animado -->
+            <div class="model-loading-overlay" id="model-loading-overlay">
+              <img src="logo_carga.png" alt="Cargando modelo 3D..." class="logo-cargando overlay-spinner-logo">
+              <span class="loader-text" id="loader-status-text">Cargando modelo BIM federado...</span>
+            </div>
+
+            <!-- FICHA FLOTANTE SUPERIOR IZQUIERDA: DATOS IFC DEL MODELO -->
+            <div class="bim-file-badge" id="bim-file-badge">
+              <span class="bim-file-name">BG-BIM-Federado.ifc</span>
+              <span class="bim-file-details">v12 · IFC4 · 48.212 elementos</span>
+              <span class="bim-file-view" id="bim-current-view-text">Vista axonométrica · Planta 2</span>
+            </div>
+
+            <!-- BARRA DE HERRAMIENTAS FLOTANTE LATERAL IZQUIERDA -->
+            <div class="floating-viewport-tools" aria-label="Herramientas del visor 3D">
+              <button class="viewport-tool-btn" id="btn-zoom-in" title="Acercar zoom (+)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+              <button class="viewport-tool-btn" id="btn-zoom-out" title="Alejar zoom (−)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+              <button class="viewport-tool-btn" id="btn-reset-view" title="Reiniciar orientación 3D">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+              </button>
+              <button class="viewport-tool-btn" id="btn-fit-frame" title="Ajustar edificio a pantalla">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                </svg>
+              </button>
+              <button class="viewport-tool-btn" id="btn-ruler-toggle" title="Medir distancias y cotas">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21.3 8.7l-6-6a1 1 0 0 0-1.4 0l-11 11a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11-11a1 1 0 0 0 0-1.4z"></path>
+                  <line x1="7.5" y1="10.5" x2="8.5" y2="11.5"></line>
+                  <line x1="10.5" y1="7.5" x2="11.5" y2="8.5"></line>
+                  <line x1="13.5" y1="4.5" x2="14.5" y2="5.5"></line>
+                </svg>
+              </button>
+            </div>
+
+            <!-- GUÍAS DE COTAS DE NIVEL / DATUMS EN ELEVACIÓN -->
+            <div class="elevation-datums-overlay" aria-hidden="true">
+              <div class="datum-item datum-cub">
+                <span class="datum-tag">CUB +15,00</span>
+                <span class="datum-dash-line"></span>
+              </div>
+              <div class="datum-item datum-p3">
+                <span class="datum-tag">P3 +11,40</span>
+                <span class="datum-dash-line"></span>
+              </div>
+              <div class="datum-item datum-p2 active">
+                <span class="datum-tag-box">P2 +7,80</span>
+                <span class="datum-dash-line"></span>
+              </div>
+              <div class="datum-item datum-p1">
+                <span class="datum-tag">P1 +4,20</span>
+                <span class="datum-dash-line"></span>
+              </div>
+              <div class="datum-item datum-pb">
+                <span class="datum-tag">PB ±0,00</span>
+                <span class="datum-dash-line"></span>
+              </div>
+              <div class="datum-item datum-s1">
+                <span class="datum-tag">S-1 -3,60</span>
+                <span class="datum-dash-line"></span>
+              </div>
+            </div>
+
+            <!-- COTAS DE DIMENSIÓN ARQUITECTÓNICA -->
+            <div class="dimension-callouts-overlay" aria-hidden="true">
+              <div class="dim-callout dim-width">
+                <span class="dim-line-tick"></span>
+                <span class="dim-label">48,00 m</span>
+                <span class="dim-line-tick"></span>
+              </div>
+              <div class="dim-callout dim-depth">
+                <span class="dim-line-tick"></span>
+                <span class="dim-label">22,00 m</span>
+                <span class="dim-line-tick"></span>
+              </div>
+              <div class="dim-callout dim-ground">
+                <span class="dim-label">Rasante ±0,00</span>
+              </div>
+            </div>
+
+            <!-- GIZMO DE COORDENADAS XYZ Y ESCALA ARQUITECTÓNICA (INFERIOR DERECHA) -->
+            <div class="viewport-bottom-right-widgets">
+              <!-- Gizmo de orientación de ejes X, Y, Z -->
+              <div class="axis-gizmo-container" title="Ejes de coordenadas IFC">
+                <svg class="axis-gizmo-svg" width="54" height="54" viewBox="0 0 60 60" fill="none">
+                  <!-- Eje Z (vertical hacia arriba) -->
+                  <line x1="26" y1="46" x2="26" y2="8" stroke="#3b82f6" stroke-width="1.8" />
+                  <polygon points="26,4 23,10 29,10" fill="#3b82f6" />
+                  <text x="32" y="12" font-family="'Plus Jakarta Sans', monospace" font-size="10" fill="#3b82f6">Z</text>
+
+                  <!-- Eje X (diagonal hacia abajo izquierda) -->
+                  <line x1="26" y1="46" x2="4" y2="54" stroke="#ef4444" stroke-width="1.8" />
+                  <polygon points="2,55 7,51 8,57" fill="#ef4444" />
+                  <text x="3" y="47" font-family="'Plus Jakarta Sans', monospace" font-size="10" fill="#ef4444">X</text>
+
+                  <!-- Eje Y (diagonal hacia derecha) -->
+                  <line x1="26" y1="46" x2="52" y2="40" stroke="#10b981" stroke-width="1.8" />
+                  <polygon points="56,39 50,37 51,43" fill="#10b981" />
+                  <text x="50" y="34" font-family="'Plus Jakarta Sans', monospace" font-size="10" fill="#10b981">Y</text>
+                </svg>
+              </div>
+
+              <!-- Barra de escala gráfica y Norte -->
+              <div class="scale-bar-badge">
+                <div class="scale-bar-graphic">
+                  <span class="scale-tick-left"></span>
+                  <span class="scale-line-bar"></span>
+                  <span class="scale-tick-right"></span>
+                </div>
+                <span class="scale-text">5 m</span>
+                <span class="scale-ratio">Escala 1:200</span>
+                <span class="scale-north">N ↑</span>
+              </div>
+            </div>
+
+            <!-- CAPA DE PINES / HOTSPOTS 3D (PROYECTADOS EN TIEMPO REAL) -->
+            <div class="hotspots-layer" id="hotspots-layer">
+              <!-- Pin 1: Filtración en cubierta -->
+              <button class="hotspot-bubble" data-id="1" aria-label="Incidencia 1: Filtración en junta de dilatación de cubierta" style="top: 28%; left: 54%;">
+                <span class="hotspot-number">1</span>
+                <span class="hotspot-leader-line"></span>
+              </button>
+
+              <!-- Pin 2: Puerta cortafuegos (ACTIVA POR DEFECTO EN EL MOCKUP) -->
+              <button class="hotspot-bubble active" data-id="2" aria-label="Incidencia 2: Puerta cortafuegos EI2 60 sin cierre automático" style="top: 66%; left: 63%;">
+                <span class="hotspot-number">2</span>
+              </button>
+
+              <!-- Pin 3: Sobrecalentamiento CPD -->
+              <button class="hotspot-bubble" data-id="3" aria-label="Incidencia 3: Sobrecalentamiento en sala CPD" style="top: 68%; left: 64.5%;">
+                <span class="hotspot-number">3</span>
+              </button>
+
+              <!-- Pin 4: Condensación fachada norte -->
+              <button class="hotspot-bubble" data-id="4" aria-label="Incidencia 4: Condensación en carpintería" style="top: 62%; left: 68%;">
+                <span class="hotspot-number">4</span>
+              </button>
+
+              <!-- Pin 5: Luminaria de emergencia -->
+              <button class="hotspot-bubble" data-id="5" aria-label="Incidencia 5: Luminaria de emergencia sin autonomía" style="top: 58%; left: 49.5%;">
+                <span class="hotspot-number">5</span>
+              </button>
+
+              <!-- Pin 6: Mostrador de préstamo -->
+              <button class="hotspot-bubble" data-id="6" aria-label="Incidencia 6: Mostrador de préstamo" style="top: 64%; left: 55%;">
+                <span class="hotspot-number">6</span>
+              </button>
+
+              <!-- Pin 7: Fisura en cubierta -->
+              <button class="hotspot-bubble" data-id="7" aria-label="Incidencia 7: Fisura en albardilla perimetral" style="top: 57%; left: 54.5%;">
+                <span class="hotspot-number">7</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ================================================================
+               COLUMNA 3 (DERECHA): LISTA DE INCIDENCIAS + ELEMENTO SELECCIONADO
+               ================================================================ -->
+          <div class="panel-right-incidents" id="panel-right-incidents">
+            <!-- SECCIÓN SUPERIOR: LISTA DE INCIDENCIAS EN EL MODELO -->
+            <div class="incidents-scroll-list" id="incidents-scroll-list" role="list">
+              <!-- Item 1: Filtración en cubierta -->
+              <div class="incident-card-item" data-id="1" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">1</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Filtración en junta de dilatación de cubierta</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-critica">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                      </span>
+                      <span class="priority-label">Crítica</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">Cubierta · Zona técnica</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 2: Puerta cortafuegos (ACTIVA POR DEFECTO EN EL MOCKUP) -->
+              <div class="incident-card-item active" data-id="2" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge badge-active">2</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Puerta cortafuegos EI2 60 sin cierre automático</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-alta">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Alta</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">P2 · Escalera protegida E2</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 3: Sobrecalentamiento CPD -->
+              <div class="incident-card-item" data-id="3" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">3</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Sobrecalentamiento en sala CPD (29,4 °C)</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-alta">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Alta</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">S-1 · CPD</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 4: Condensación carpintería -->
+              <div class="incident-card-item" data-id="4" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">4</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Condensación en carpintería de fachada norte</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-media">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Media</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">P1 · Sala de lectura 1B</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 5: Luminaria de emergencia -->
+              <div class="incident-card-item" data-id="5" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">5</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Luminaria de emergencia sin autonomía</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-media">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Media</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">PB · Vestíbulo</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 6: Mostrador de préstamo -->
+              <div class="incident-card-item" data-id="6" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">6</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Mostrador de préstamo a 0,92 m de altura</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-baja">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Baja</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">PB · Préstamo</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 7: Fisura en cubierta -->
+              <div class="incident-card-item" data-id="7" role="listitem" tabindex="0">
+                <div class="card-item-left">
+                  <div class="incident-num-badge">7</div>
+                </div>
+                <div class="card-item-body">
+                  <h3 class="incident-item-title">Fisura en albardilla perimetral de cubierta</h3>
+                  <div class="incident-item-tags">
+                    <span class="priority-indicator priority-baja">
+                      <span class="signal-bars">
+                        <span class="bar filled"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                        <span class="bar empty"></span>
+                      </span>
+                      <span class="priority-label">Baja</span>
+                    </span>
+                    <span class="item-tag-separator">·</span>
+                    <span class="item-location-text">Cubierta · Peto norte</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECCIÓN INFERIOR: ELEMENTO SELECCIONADO (TABLA DE PROPIEDADES IFC) -->
+            <div class="selected-element-block" id="selected-element-block">
+              <!-- Marcas de cruces CAD -->
+              <span class="cad-crosshair cross-bot-left" aria-hidden="true">+</span>
+              <span class="cad-crosshair cross-bot-right" aria-hidden="true">+</span>
+
+              <div class="selected-element-header">
+                <h3 class="selected-element-title">Elemento seleccionado</h3>
+                <button class="btn-link-action" id="btn-view-incident-details">Ver incidencia</button>
+              </div>
+
+              <dl class="ifc-properties-table" id="ifc-properties-table">
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">Clase IFC</dt>
+                  <dd class="ifc-prop-desc" id="elem-ifc-class">IfcDoor</dd>
+                </div>
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">Elemento</dt>
+                  <dd class="ifc-prop-desc" id="elem-name">Puerta EI2 60-C5 - P2-E2-01</dd>
+                </div>
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">GlobalId</dt>
+                  <dd class="ifc-prop-desc code-globalid" id="elem-global-id">202Fr$t4X7Zf8N0ew3FLOH</dd>
+                </div>
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">Modelo / material</dt>
+                  <dd class="ifc-prop-desc" id="elem-material">Andreu RF-60, acero galvanizado</dd>
+                </div>
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">Nivel</dt>
+                  <dd class="ifc-prop-desc" id="elem-level">P2 +7,80</dd>
+                </div>
+                <div class="ifc-prop-row">
+                  <dt class="ifc-prop-term">Última inspección</dt>
+                  <dd class="ifc-prop-desc" id="elem-inspection">12/09/2026</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra inferior con cruces CAD de alineación -->
+        <div class="workbench-bottom-bar" aria-hidden="true">
+          <span class="cad-crosshair cross-foot-left">+</span>
+          <span class="cad-crosshair cross-foot-mid">+ +</span>
+          <span class="cad-crosshair cross-foot-right">+ +</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR NUEVA INCIDENCIA -->
+  <dialog class="app-modal" id="modal-register-incident">
+    <div class="modal-dialog-content">
+      <div class="modal-header">
+        <h3 class="modal-title">Registrar nueva incidencia en el modelo</h3>
+        <button class="btn-close-modal" id="btn-close-modal-incident" aria-label="Cerrar modal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-form" id="form-register-incident">
+        <div class="form-row">
+          <label for="form-inc-title" class="form-label">Título de la incidencia</label>
+          <input type="text" id="form-inc-title" class="form-input" placeholder="Ej. Puerta de evacuación bloqueada" required>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="form-inc-level" class="form-label">Planta / Nivel</label>
+            <select id="form-inc-level" class="form-select">
+              <option value="CUB +15,00">Cubierta (+15,00 m)</option>
+              <option value="P3 +11,40">Planta 3 (+11,40 m)</option>
+              <option value="P2 +7,80" selected>Planta 2 (+7,80 m)</option>
+              <option value="P1 +4,20">Planta 1 (+4,20 m)</option>
+              <option value="PB ±0,00">Planta baja (±0,00 m)</option>
+              <option value="S-1 -3,60">Sótano -1 (-3,60 m)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="form-inc-severity" class="form-label">Severidad / Prioridad</label>
+            <select id="form-inc-severity" class="form-select">
+              <option value="critica">Crítica</option>
+              <option value="alta" selected>Alta</option>
+              <option value="media">Media</option>
+              <option value="baja">Baja</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="form-inc-location" class="form-label">Ubicación / Espacio</label>
+          <input type="text" id="form-inc-location" class="form-input" placeholder="Ej. P2 · Sala de lectura 2A" required>
+        </div>
+        <div class="form-row">
+          <label for="form-inc-elem" class="form-label">Elemento IFC asociado</label>
+          <input type="text" id="form-inc-elem" class="form-input" placeholder="Ej. Puerta EI2 60-C5" required>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-outline-white" id="btn-cancel-incident">Cancelar</button>
+          <button type="submit" class="btn-primary-blue">Guardar e insertar en 3D</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL: DETALLES COMPLETOS DE LA INCIDENCIA -->
+  <dialog class="app-modal" id="modal-incident-details">
+    <div class="modal-dialog-content">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-detail-title">Informe detallado de incidencia</h3>
+        <button class="btn-close-modal" id="btn-close-modal-details" aria-label="Cerrar modal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body-details" id="modal-detail-body">
+        <!-- Renderizado dinámicamente -->
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Toast de notificación de feedback visual -->
+  <div class="toast-notification" id="toast-notification" role="status" aria-live="polite"></div>
+
+  <!-- Scripts Three.js y WebGL 3D Engine -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="vendor/DRACOLoader.js"></script>
+  <script src="vendor/GLTFLoader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,164 +1,175 @@
 import React from 'react';
-import {
-  LayoutDashboard,
-  Building2,
-  Users2,
-  AlertCircle,
-  Settings,
-  Box,
-  ListTodo,
-  FileCode2,
-  History,
-  Send,
-  BookmarkCheck,
-  HelpCircle,
-  Layers,
-  ChevronRight,
-  HardHat,
-  GraduationCap
-} from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { USER_ROLES } from '../data/mockData';
 
-export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, onCloseMobile }) => {
-  const { currentRole, activeBuilding, incidents } = useApp();
-  const activeUser = USER_ROLES[currentRole];
+export const Sidebar = ({ activeTab, setActiveTab }) => {
+  const {
+    currentRole,
+    activeBuilding,
+    buildings,
+    setActiveBuildingId,
+    incidents
+  } = useApp();
 
-  // Navigation schema per role
-  const NAV_ITEMS = {
-    ENTITY: [
-      { id: 'global-panel', label: 'Panel Global', icon: LayoutDashboard },
-      { id: 'buildings', label: 'Edificios', icon: Building2 },
-      { id: 'architects', label: 'Arquitectos y Técnicos', icon: Users2 },
-      { id: 'global-incidents', label: 'Incidencias Globales', icon: AlertCircle, badgeCount: incidents.filter(i => i.status !== 'Resuelta').length },
-      { id: 'settings', label: 'Configuración', icon: Settings },
-    ],
-    ARCHITECT: [
-      { id: 'viewer-3d', label: 'Visor 3D del Edificio', icon: Box, highlight: true },
-      { id: 'incidents-list', label: 'Lista de Incidencias', icon: ListTodo, badgeCount: incidents.filter(i => i.buildingId === activeBuilding.id && i.status !== 'Resuelta').length },
-      { id: 'model-bim', label: 'Gestión del Modelo 3D', icon: FileCode2 },
-      { id: 'maintenance-history', label: 'Historial de Mantenimiento', icon: History },
-    ],
-    STUDENT: [
-      { id: 'student-report', label: 'Explorar y Reportar', icon: Send, highlight: true },
-      { id: 'student-history', label: 'Mis Incidencias Reportadas', icon: BookmarkCheck, badgeCount: incidents.filter(i => i.reporter.includes('Javier')).length },
-    ]
-  };
-
-  const currentNav = NAV_ITEMS[currentRole] || NAV_ITEMS.ENTITY;
-
-  const content = (
-    <div className="flex flex-col h-full bg-[#0F172A] text-slate-300 w-64 select-none">
-      {/* Institutional Context Card */}
-      <div className="p-4 border-b border-slate-800/80">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
-            {currentRole === 'ENTITY' && <Building2 className="w-5 h-5 text-blue-400" />}
-            {currentRole === 'ARCHITECT' && <HardHat className="w-5 h-5 text-amber-400" />}
-            {currentRole === 'STUDENT' && <GraduationCap className="w-5 h-5 text-emerald-400" />}
-          </div>
-          <div className="overflow-hidden">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block truncate">
-              {currentRole === 'ENTITY' && 'Institución Propietaria'}
-              {currentRole === 'ARCHITECT' && 'Gestor Técnico BIM'}
-              {currentRole === 'STUDENT' && 'Portal del Alumnado'}
-            </span>
-            <span className="text-xs font-bold text-white block truncate">
-              {currentRole === 'ENTITY' && 'Universidad de Alicante'}
-              {currentRole === 'ARCHITECT' && activeBuilding.name}
-              {currentRole === 'STUDENT' && 'Campus San Vicente'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation List */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        <div className="px-3 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-          Navegación
-        </div>
-
-        {currentNav.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-
-          return (
-            <button
-              key={item.id}
-              onClick={() => {
-                setActiveTab(item.id);
-                if (onCloseMobile) onCloseMobile();
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-150 cursor-pointer ${
-                isActive
-                  ? 'bg-blue-600 text-white font-semibold shadow-md shadow-blue-600/30 ring-1 ring-blue-400/50'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon className={`w-4 h-4 ${isActive ? 'text-white' : item.highlight ? 'text-blue-400' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
-              </div>
-
-              {item.badgeCount !== undefined && item.badgeCount > 0 && (
-                <span
-                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                    isActive
-                      ? 'bg-white text-blue-700'
-                      : 'bg-red-500/80 text-white'
-                  }`}
-                >
-                  {item.badgeCount}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Building Status Summary Badge for Technical roles */}
-      {currentRole === 'ARCHITECT' && (
-        <div className="p-3 mx-3 mb-3 bg-slate-900/90 rounded-xl border border-slate-800 text-[11px]">
-          <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span>Modelo BIM:</span>
-            <span className="text-emerald-400 font-bold">{activeBuilding.modelVersion}</span>
-          </div>
-          <div className="text-[10px] text-slate-400 truncate">
-            {activeBuilding.modelStatus} ({activeBuilding.modelSize})
-          </div>
-        </div>
-      )}
-
-      {/* Bottom Info Section */}
-      <div className="p-3 border-t border-slate-800/80 bg-slate-950/40 text-[11px] text-slate-400 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Servidor 3D Online</span>
-        </div>
-        <span className="font-mono text-[10px]">v2.6.4</span>
-      </div>
-    </div>
-  );
+  const totalIncidentsCount = incidents.filter((i) => i.status !== 'Resuelta').length;
+  const studentIncidentsCount = incidents.filter((i) => i.reporter.includes('Javier')).length;
 
   return (
-    <>
-      {/* Desktop Sidebar */}
-      <div className="hidden lg:block border-r border-slate-800/60 shrink-0">
-        {content}
+    <aside className="sidebar" id="sidebar">
+      {/* Bloque CARTERA */}
+      <div className="sidebar-section">
+        <span className="section-label">CARTERA</span>
+        <div className="cartera-card" id="cartera-selector">
+          <select
+            value={activeBuilding.id}
+            onChange={(e) => setActiveBuildingId(e.target.value)}
+            style={{
+              width: '100%',
+              border: 'none',
+              background: 'transparent',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              color: 'var(--color-text-main)',
+              outline: 'none',
+              cursor: 'pointer'
+            }}
+          >
+            {buildings.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code} · {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm"
-            onClick={onCloseMobile}
-          />
-          <div className="relative z-10">
-            {content}
-          </div>
+      {/* Bloque GESTIÓN */}
+      <div className="sidebar-section nav-section">
+        <span className="section-label">GESTIÓN</span>
+        <nav className="sidebar-menu">
+          {currentRole === 'ENTITY' && (
+            <>
+              <button
+                onClick={() => setActiveTab('entity-buildings')}
+                className={`sidebar-nav-item ${activeTab === 'entity-buildings' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Cartera de edificios</span>
+                <span className="sidebar-count-badge">{buildings.length}</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('entity-panel')}
+                className={`sidebar-nav-item ${activeTab === 'entity-panel' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Panel general</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('entity-incidents')}
+                className={`sidebar-nav-item ${activeTab === 'entity-incidents' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Incidencias globales</span>
+                <span className="sidebar-count-badge">{totalIncidentsCount}</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('entity-techs')}
+                className={`sidebar-nav-item ${activeTab === 'entity-techs' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Técnicos colegiados</span>
+              </button>
+            </>
+          )}
+
+          {currentRole === 'ARCHITECT' && (
+            <>
+              <button
+                onClick={() => setActiveTab('edificios')}
+                className={`sidebar-nav-item ${activeTab === 'edificios' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Visor del edificio</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('incidencias')}
+                className={`sidebar-nav-item ${activeTab === 'incidencias' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Incidencias</span>
+                <span className="sidebar-count-badge">{incidents.filter(i => i.buildingId === activeBuilding.id && i.status !== 'Resuelta').length}</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('panel')}
+                className={`sidebar-nav-item ${activeTab === 'panel' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Panel de control</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('auditorias')}
+                className={`sidebar-nav-item ${activeTab === 'auditorias' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Auditorías</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('documentacion')}
+                className={`sidebar-nav-item ${activeTab === 'documentacion' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Documentación</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('trazabilidad')}
+                className={`sidebar-nav-item ${activeTab === 'trazabilidad' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Trazabilidad</span>
+              </button>
+            </>
+          )}
+
+          {currentRole === 'STUDENT' && (
+            <>
+              <button
+                onClick={() => setActiveTab('student-3d')}
+                className={`sidebar-nav-item ${activeTab === 'student-3d' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Reportar en 3D</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('student-incidents')}
+                className={`sidebar-nav-item ${activeTab === 'student-incidents' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Mis incidencias</span>
+                <span className="sidebar-count-badge">{studentIncidentsCount}</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('student-buildings')}
+                className={`sidebar-nav-item ${activeTab === 'student-buildings' ? 'active' : ''}`}
+              >
+                <span className="nav-text">Edificios del campus</span>
+              </button>
+            </>
+          )}
+        </nav>
+      </div>
+
+      {/* Pie de la barra lateral */}
+      <div className="sidebar-footer">
+        <a href="#" className="sidebar-nav-item footer-item" onClick={(e) => e.preventDefault()}>
+          <span className="nav-text">Configuración</span>
+        </a>
+
+        <a href="#" className="sidebar-nav-item footer-item" onClick={(e) => e.preventDefault()}>
+          <span className="nav-text">Ayuda y soporte</span>
+        </a>
+
+        <div className="sidebar-sync-status">
+          <span className="sync-dot"></span>
+          <span className="sync-text">Modelos sincronizados · hace 4 min</span>
         </div>
-      )}
-    </>
+      </div>
+    </aside>
   );
 };

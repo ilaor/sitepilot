@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { DemoBar } from './components/DemoBar';
-import { Navbar } from './components/Navbar';
+import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { ToastContainer } from './components/Toast';
 import { NewIncidentModal } from './components/NewIncidentModal';
+import { IncidentDetailsModal } from './components/IncidentDetailsModal';
 import { AssignArchitectModal } from './components/AssignArchitectModal';
 import { NewBuildingModal } from './components/NewBuildingModal';
-import { UploadModelModal } from './components/UploadModelModal';
 
 import { EntityDashboard } from './views/EntityDashboard';
 import { ArchitectViewer } from './views/ArchitectViewer';
@@ -15,63 +15,53 @@ import { StudentPortal } from './views/StudentPortal';
 
 const AppContent = () => {
   const { currentRole } = useApp();
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('edificios');
 
-  // Tab states per role
-  const [activeTab, setActiveTab] = useState('viewer-3d');
-
-  // When role changes, switch to default primary tab for that role
   useEffect(() => {
     if (currentRole === 'ENTITY') {
-      setActiveTab('global-panel');
+      setActiveTab('entity-buildings');
     } else if (currentRole === 'ARCHITECT') {
-      setActiveTab('viewer-3d');
+      setActiveTab('edificios');
     } else if (currentRole === 'STUDENT') {
-      setActiveTab('student-report');
+      setActiveTab('student-3d');
     }
   }, [currentRole]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      {/* 1. TOP DEMO BAR (FIXED, ALWAYS VISIBLE PILL SWITCHER) */}
+    <>
+      {/* 1. BARRA SUPERIOR DE DEMOSTRACIÓN (MINIMALISTA, SOLO TEXTO) */}
       <DemoBar />
 
-      {/* 2. APP NAVBAR */}
-      <Navbar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
+      {/* 2. APLICACIÓN PRINCIPAL CON TOPBAR, SIDEBAR Y MAIN WORKBENCH */}
+      <div className="app-shell-with-demo">
+        <Topbar />
 
-      {/* 3. MAIN WORKSPACE WITH SIDEBAR */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Role-specific Sidebar */}
-        <Sidebar
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          mobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-        />
+        <div className="app-body">
+          <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-        {/* Dynamic Role View Content */}
-        <main className="flex-1 overflow-y-auto bg-[#F8FAFC] pb-16">
           {currentRole === 'ENTITY' && (
             <EntityDashboard activeTab={activeTab} setActiveTab={setActiveTab} />
           )}
+
           {currentRole === 'ARCHITECT' && (
             <ArchitectViewer activeTab={activeTab} setActiveTab={setActiveTab} />
           )}
+
           {currentRole === 'STUDENT' && (
             <StudentPortal activeTab={activeTab} setActiveTab={setActiveTab} />
           )}
-        </main>
+        </div>
       </div>
 
-      {/* Global Modals & Drawers */}
+      {/* MODALES TÉCNICOS ARQUITECTÓNICOS */}
       <NewIncidentModal />
+      <IncidentDetailsModal />
       <AssignArchitectModal />
       <NewBuildingModal />
-      <UploadModelModal />
 
-      {/* Toast Notifications System */}
+      {/* FEEDBACK VISUAL TOAST */}
       <ToastContainer />
-    </div>
+    </>
   );
 };
 

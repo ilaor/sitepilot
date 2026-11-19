@@ -1,361 +1,291 @@
 import React, { useState } from 'react';
-import {
-  Send,
-  Plus,
-  MapPin,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  ThumbsUp,
-  Building,
-  ChevronDown,
-  Layers,
-  Info,
-  Calendar,
-  MessageSquare,
-  Eye,
-  Trash2,
-  Sparkles,
-  HelpCircle
-} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Building3DCanvas } from '../components/Building3DCanvas';
-import { IncidentInspector } from '../components/IncidentInspector';
 
-export const StudentPortal = ({ activeTab, setActiveTab }) => {
+export const StudentPortal = () => {
   const {
     activeBuilding,
-    activeBuildingId,
-    setActiveBuildingId,
+    activeLevel,
     buildings,
-    activeFloor,
-    setActiveFloor,
+    setActiveBuildingId,
     incidents,
-    setIsNewIncidentModalOpen,
-    setPreselectedRoom,
+    selectedIncidentId,
     handleSelectIncident,
     toggleAffectedMe,
     deleteIncident,
+    setIsNewIncidentModalOpen,
     addToast
   } = useApp();
 
-  // Incidents reported by this student (Javier Pérez)
-  const myIncidents = incidents.filter(
-    (i) => i.reporter.toLowerCase().includes('javier') || i.reporterEmail?.includes('javier')
+  const [studentTab, setStudentTab] = useState('model'); // 'model' | 'my-reports'
+
+  const buildingIncidents = incidents.filter(
+    (i) => i.buildingId === activeBuilding.id
   );
 
-  const handleRoomClickToReport = (room) => {
-    setPreselectedRoom(room);
-    setIsNewIncidentModalOpen(true);
-    addToast(
-      `Seleccionada: ${room.name} (${room.code}). Completa los detalles del aviso.`,
-      'info'
-    );
-  };
+  const myReports = incidents.filter(
+    (i) => i.reporter.includes('Javier')
+  );
 
-  const handleViewIn3D = (incident) => {
-    setActiveBuildingId(incident.buildingId);
-    setActiveFloor(incident.floor);
-    setActiveTab('student-report');
-    handleSelectIncident(incident);
-    addToast(
-      `Enfocando incidencia ${incident.codeNumber} en Planta ${incident.floor} (${incident.roomName}).`,
-      'info'
-    );
+  const handleRoomClick = (room) => {
+    setIsNewIncidentModalOpen(true);
+    addToast(`Espacio seleccionado: ${room.name}.`, 'info');
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* 1. SECCIÓN: EXPLORAR EDIFICIO Y REPORTAR */}
-      {activeTab === 'student-report' && (
-        <div className="space-y-5">
-          {/* Top Quick Selection & CTA Header */}
-          <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600">
-                <MapPin className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                  ¿En qué edificio te encuentras?
-                </span>
-                <div className="relative mt-0.5">
-                  <select
-                    value={activeBuilding.id}
-                    onChange={(e) => setActiveBuildingId(e.target.value)}
-                    className="appearance-none text-base sm:text-lg font-extrabold text-slate-900 pr-8 bg-transparent hover:text-blue-600 focus:outline-none cursor-pointer"
+    <main className="main-content" id="main-content">
+      {/* 1. CABECERA ALUMNADO */}
+      <section className="building-header">
+        <div className="building-header-left">
+          <div className="building-title-row">
+            <h1 className="building-title">Reporte de Incidencias</h1>
+            <span className="building-tag tag-type">Portal Alumnado</span>
+            <span className="building-tag tag-cee">{activeBuilding.name}</span>
+          </div>
+          <p className="building-meta">
+            Haz clic sobre una estancia en el modelo 3D o confirma una incidencia existente (+1 Me afecta).
+          </p>
+        </div>
+
+        <div className="building-header-actions">
+          <button className="btn-primary-blue" onClick={() => setIsNewIncidentModalOpen(true)}>
+            <span>+ Reportar incidencia</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 2. BARRA DE CONTROLES */}
+      <section className="workbench-toolbar">
+        <span className="cad-crosshair cross-head-left" aria-hidden="true">+</span>
+        <span className="cad-crosshair cross-head-div1" aria-hidden="true">+</span>
+        <span className="cad-crosshair cross-head-right" aria-hidden="true">+</span>
+
+        <div className="workbench-toolbar-left" style={{ gap: '16px' }}>
+          {/* Selector de edificio */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600 }}>
+              Edificio:
+            </span>
+            <select
+              value={activeBuilding.id}
+              onChange={(e) => setActiveBuildingId(e.target.value)}
+              style={{
+                padding: '4px 8px',
+                fontSize: '11.5px',
+                border: '1px solid var(--color-border)',
+                borderRadius: '4px',
+                background: '#ffffff',
+                fontWeight: 600,
+                color: 'var(--color-text-main)',
+                cursor: 'pointer'
+              }}
+            >
+              {buildings.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} ({b.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Alternador de pestaña Alumno */}
+          <div className="view-mode-selector">
+            <button
+              className={`view-mode-btn ${studentTab === 'model' ? 'active' : ''}`}
+              onClick={() => setStudentTab('model')}
+            >
+              Visor 3D y Aulas
+            </button>
+            <button
+              className={`view-mode-btn ${studentTab === 'my-reports' ? 'active' : ''}`}
+              onClick={() => setStudentTab('my-reports')}
+            >
+              Mis incidencias ({myReports.length})
+            </button>
+          </div>
+        </div>
+
+        <div className="workbench-toolbar-right">
+          <div className="incidents-header-title">
+            <h2 className="incidents-panel-heading">Incidencias activas</h2>
+            <span className="incidents-panel-count">
+              {buildingIncidents.length} ▲
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. CONTENIDO: VISOR 3D O MIS REPORTES */}
+      {studentTab === 'model' ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 340px',
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+            background: '#ffffff'
+          }}
+        >
+          {/* VISOR 3D CENTRAL */}
+          <div className="viewport-3d-wrapper" style={{ flex: 1, position: 'relative' }}>
+            <div className="bim-file-badge">
+              <span className="bim-file-name">{activeBuilding.name}</span>
+              <span className="bim-file-details">Haz clic en un aula para reportar</span>
+            </div>
+
+            <Building3DCanvas onRoomClick={handleRoomClick} />
+
+            {/* Hotspots numerados sobre el visor */}
+            <div className="hotspots-layer">
+              {buildingIncidents.map((inc) => {
+                const isSelected = String(selectedIncidentId) === String(inc.id);
+                return (
+                  <button
+                    key={inc.id}
+                    className={`hotspot-bubble ${isSelected ? 'active' : ''}`}
+                    style={inc.hotspotPos}
+                    onClick={() => handleSelectIncident(inc)}
                   >
-                    {buildings.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} ({b.code})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            {/* Main Action Button */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => {
-                  setPreselectedRoom(null);
-                  setIsNewIncidentModalOpen(true);
-                }}
-                className="w-full md:w-auto px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ Reportar Nueva Incidencia</span>
-              </button>
+                    <span className="hotspot-number">{inc.num}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Helper Banner for Students */}
-          <div className="bg-gradient-to-r from-blue-50 via-indigo-50 to-blue-50 border border-blue-200 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-600 text-white rounded-xl shadow-xs shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <p className="text-xs sm:text-sm text-slate-700 font-medium">
-                <strong>¿Ves una avería en el aula?</strong> Haz clic sobre cualquier sala del modelo 3D para posicionar tu reporte, o pulsa en las incidencias existentes para indicar <em>"+1 Me afecta también"</em>.
-              </p>
-            </div>
-          </div>
-
-          {/* Interactive 3D Canvas (Simplified with student interactions) */}
-          <Building3DCanvas
-            simplified={true}
-            onRoomClickForReport={handleRoomClickToReport}
-          />
-
-          {/* Community Active Incidents (Avoid Duplicates) */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-500" />
-                  <span>Incidencias ya reportadas en {activeBuilding.name}</span>
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Si tu problema ya está en la lista, no crees un duplicado: pulsa <em>"+1 Me afecta"</em> para darle mayor prioridad
-                </p>
-              </div>
-
-              <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                Planta {activeFloor}
+          {/* PANEL DERECHO: INCIDENCIAS EXISTENTES (+1 ME AFECTA) */}
+          <div className="panel-right-incidents">
+            <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-surface)' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-main)', display: 'block' }}>
+                Averías en {activeBuilding.name}
+              </span>
+              <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
+                Pulsa "+1 Me afecta" para apoyar el reporte y evitar duplicados.
               </span>
             </div>
 
-            {/* List of incidents on this floor */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {incidents
-                .filter((i) => i.buildingId === activeBuilding.id && i.floor === activeFloor)
-                .map((inc) => {
-                  const isResolved = inc.status === 'Resuelta';
-
-                  return (
-                    <div
-                      key={inc.id}
-                      className="p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/60 flex flex-col justify-between space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-[10px] font-mono font-bold bg-white px-2 py-0.5 rounded border text-blue-600">
-                              {inc.codeNumber}
-                            </span>
-                            <span className="text-xs font-bold text-slate-700">
-                              {inc.roomName}
-                            </span>
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.2 rounded-full ${
-                                isResolved
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}
-                            >
-                              {inc.status}
-                            </span>
-                          </div>
-                          <h4 className="text-xs font-bold text-slate-900 leading-tight">
-                            {inc.title}
-                          </h4>
-                          <p className="text-[11px] text-slate-600 line-clamp-1 mt-0.5">
-                            {inc.description}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Footer with "+1 Me afecta también" */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
-                        <span className="text-[11px] text-slate-500">
-                          {inc.affectedCount} alumnos afectados
-                        </span>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleSelectIncident(inc)}
-                            className="text-xs text-blue-600 hover:underline font-semibold"
-                          >
-                            Ver detalles
-                          </button>
-
-                          <button
-                            onClick={() => toggleAffectedMe(inc.id)}
-                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                              inc.hasAffectedMe
-                                ? 'bg-blue-600 text-white shadow-xs'
-                                : 'bg-white text-blue-700 border border-blue-200 hover:bg-blue-50'
-                            }`}
-                          >
-                            <ThumbsUp className="w-3 h-3" />
-                            <span>{inc.hasAffectedMe ? 'Me afecta ✓' : '+1 Me afecta'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 2. SECCIÓN: MIS INCIDENCIAS REPORTADAS */}
-      {activeTab === 'student-history' && (
-        <div className="space-y-5">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Mis Incidencias Reportadas ({myIncidents.length})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Historial de avisos enviados por ti y seguimiento de las respuestas del equipo de arquitectura
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setPreselectedRoom(null);
-                setIsNewIncidentModalOpen(true);
-              }}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nuevo Reporte</span>
-            </button>
-          </div>
-
-          {/* Cards of my incidents */}
-          <div className="space-y-4">
-            {myIncidents.length > 0 ? (
-              myIncidents.map((inc) => {
-                const isResolved = inc.status === 'Resuelta';
-                const isInProgress = inc.status === 'En proceso';
+            <div className="incidents-scroll-list">
+              {buildingIncidents.map((inc) => {
+                const isSelected = String(selectedIncidentId) === String(inc.id);
 
                 return (
                   <div
                     key={inc.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4 hover:shadow-sm transition-shadow"
+                    className={`incident-card-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => handleSelectIncident(inc)}
                   >
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-mono font-bold text-sm text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                          {inc.codeNumber}
+                    <div className="card-item-left">
+                      <div className={`incident-num-badge ${isSelected ? 'badge-active' : ''}`}>
+                        {inc.num}
+                      </div>
+                    </div>
+                    <div className="card-item-body">
+                      <h3 className="incident-item-title">{inc.title}</h3>
+                      <div className="incident-item-tags">
+                        <span className={`priority-indicator priority-${inc.severity}`}>
+                          <span className="priority-label">{inc.severityLabel}</span>
                         </span>
-                        <h3 className="text-sm font-bold text-slate-900">
-                          {inc.title}
-                        </h3>
+                        <span className="item-tag-separator">·</span>
+                        <span className="item-location-text">{inc.location}</span>
                       </div>
 
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                            isResolved
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : isInProgress
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-red-50 text-red-700 border border-red-200'
-                          }`}
+                      <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
+                          {inc.affectedCount} afectados
+                        </span>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleAffectedMe(inc.id);
+                          }}
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            padding: '3px 8px',
+                            borderRadius: '4px',
+                            border: inc.hasAffectedMe ? '1px solid var(--blue-primary)' : '1px solid var(--color-border)',
+                            background: inc.hasAffectedMe ? 'var(--blue-primary)' : '#ffffff',
+                            color: inc.hasAffectedMe ? '#ffffff' : 'var(--blue-primary)',
+                            cursor: 'pointer'
+                          }}
                         >
-                          {isResolved ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : isInProgress ? (
-                            <Clock className="w-3.5 h-3.5 text-amber-600 animate-spin" />
-                          ) : (
-                            <AlertCircle className="w-3.5 h-3.5 text-red-600" />
-                          )}
-                          {inc.status}
-                        </span>
+                          {inc.hasAffectedMe ? 'Te afecta (✓)' : '+1 Me afecta'}
+                        </button>
                       </div>
-                    </div>
-
-                    {/* Location & Details */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div className="text-slate-600 space-y-1">
-                        <div>
-                          Ubicación: <strong className="text-slate-800">{inc.buildingName}</strong>
-                        </div>
-                        <div>
-                          Planta y Sala: <strong className="text-slate-800">Planta {inc.floor} · {inc.roomName}</strong>
-                        </div>
-                        <div className="text-slate-400 text-[11px] flex items-center gap-1 pt-1">
-                          <Calendar className="w-3.5 h-3.5" />
-                          <span>Reportado el: {inc.date}</span>
-                        </div>
-                      </div>
-
-                      {/* Technician Response / Notes */}
-                      <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-                        <span className="text-[10px] text-blue-600 font-bold uppercase tracking-wider flex items-center gap-1 mb-1">
-                          <MessageSquare className="w-3 h-3" />
-                          Respuesta de la Arquitecta Responsable ({inc.assignedTo}):
-                        </span>
-                        <p className="text-slate-700 italic">
-                          "{inc.technicalNotes || 'El equipo técnico está planificando la visita de inspección.'}"
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="pt-2 flex items-center justify-end gap-3 text-xs">
-                      <button
-                        onClick={() => {
-                          if (window.confirm('¿Deseas retirar o cancelar este reporte?')) {
-                            deleteIncident(inc.id);
-                          }
-                        }}
-                        className="text-slate-500 hover:text-red-600 font-medium px-3 py-1.5 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
-                      >
-                        Cancelar Reporte
-                      </button>
-
-                      <button
-                        onClick={() => handleViewIn3D(inc)}
-                        className="bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white border border-blue-200 font-bold px-4 py-2 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Ver en el Modelo 3D</span>
-                      </button>
                     </div>
                   </div>
                 );
-              })
-            ) : (
-              <div className="bg-white p-12 text-center rounded-2xl border border-slate-200 text-slate-500">
-                <CheckCircle2 className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <h3 className="font-bold text-slate-800 mb-1">No tienes incidencias reportadas activas</h3>
-                <p className="text-xs text-slate-400">
-                  Cuando reportes cualquier avería o daño en un edificio aparecerá aquí con su estado y seguimiento.
-                </p>
-              </div>
-            )}
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* PESTAÑA: MIS INCIDENCIAS REPORTADAS */
+        <div style={{ padding: '20px', overflowY: 'auto', flex: 1, background: '#ffffff' }}>
+          <div className="tech-table-container">
+            <table className="tech-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Incidencia</th>
+                  <th>Edificio y Ubicación</th>
+                  <th>Fecha</th>
+                  <th>Estado</th>
+                  <th>Respuesta Técnica</th>
+                  <th style={{ textAlign: 'right' }}>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myReports.length > 0 ? (
+                  myReports.map((inc) => (
+                    <tr key={inc.id}>
+                      <td>
+                        <span className="code-badge">{inc.codeNumber}</span>
+                      </td>
+                      <td style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                        {inc.title}
+                      </td>
+                      <td style={{ color: 'var(--color-text-muted)' }}>
+                        {inc.buildingName} · {inc.location}
+                      </td>
+                      <td style={{ fontFamily: 'var(--font-mono)' }}>
+                        {inc.date}
+                      </td>
+                      <td>
+                        <span className={`status-badge ${inc.status === 'Resuelta' ? 'operativo' : 'mantenimiento'}`}>
+                          {inc.status}
+                        </span>
+                      </td>
+                      <td style={{ fontStyle: 'italic', color: 'var(--color-text-muted)', fontSize: '11.5px' }}>
+                        {inc.technicalNotes || 'En cola de inspección.'}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          className="btn-table-action-subtle"
+                          onClick={() => {
+                            if (window.confirm('¿Cancelar este reporte?')) {
+                              deleteIncident(inc.id);
+                            }
+                          }}
+                        >
+                          Cancelar
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: 'var(--color-text-muted)' }}>
+                      No tienes incidencias reportadas activas.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
-
-      {/* Slide-out Inspector Drawer */}
-      <IncidentInspector />
-    </div>
+    </main>
   );
 };
