@@ -67,3 +67,4 @@ export const Topbar = ({ onOpenMobileMenu }) => {
     </header>
   );
 };
+

@@ -15,24 +15,14 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
     addToast
   } = useApp();
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('Todos');
-
-  const filteredBuildings = buildings.filter((b) => {
-    const matchSearch =
-      b.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      b.code.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchStatus = filterStatus === 'Todos' || b.status === filterStatus;
-    return matchSearch && matchStatus;
-  });
+  const [hoverLocation, setHoverLocation] = useState(false);
 
   const totalIncidentsCount = incidents.filter((i) => i.status !== 'Resuelta').length;
-  const totalResolvedCount = incidents.filter((i) => i.status === 'Resuelta').length;
 
   const handleOpen3D = (building) => {
     setActiveBuildingId(building.id);
     setCurrentRole('ARCHITECT');
-    addToast(`Abriendo gemelo 3D de ${building.name}.`, 'info');
+    addToast(`Abriendo modelo 3D de ${building.name}.`, 'info');
   };
 
   const handleOpenAssign = (building) => {
@@ -41,9 +31,9 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
   };
 
   const handleExportCSV = () => {
-    const headers = "Codigo,Edificio,Ubicacion,Superficie,Plantas,Arquitecto,IncidenciasAbiertas,CEE\n";
+    const headers = "Codigo,Edificio,Arquitecto,IncidenciasAbiertas\n";
     const rows = buildings.map(b =>
-      `"${b.code}","${b.name}","${b.campus}","${b.totalArea}","${b.floors}","${b.architectName}","${b.openIncidents}","${b.cee}"`
+      `"${b.code}","${b.name}","${b.architectName}","${b.openIncidents}"`
     ).join("\n");
     const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -58,17 +48,13 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
 
   return (
     <main className="main-content" id="main-content">
-      {/* 1. CABECERA INSTITUCIONAL */}
-      <section className="building-header">
+      {/* 1. CABECERA INSTITUCIONAL MINIMALISTA */}
+      <section className="building-header" style={{ padding: '12px 20px' }}>
         <div className="building-header-left">
           <div className="building-title-row">
             <h1 className="building-title">Universidad de Alicante</h1>
             <span className="building-tag tag-type">Entidad Pública</span>
-            <span className="building-tag tag-cee">{buildings.length} Edificios</span>
           </div>
-          <p className="building-meta">
-            Campus de San Vicente del Raspeig · 142.500 m² construidos · CDE BIM Federado v4
-          </p>
         </div>
 
         <div className="building-header-actions">
@@ -81,61 +67,7 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
         </div>
       </section>
 
-      {/* 2. BARRA DE FILTROS Y CONTROLES */}
-      <section className="workbench-toolbar">
-        <span className="cad-crosshair cross-head-left" aria-hidden="true">+</span>
-        <span className="cad-crosshair cross-head-div1" aria-hidden="true">+</span>
-        <span className="cad-crosshair cross-head-right" aria-hidden="true">+</span>
-
-        <div className="workbench-toolbar-left" style={{ gap: '14px' }}>
-          {/* Búsqueda rápida */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600 }}>
-              Buscar:
-            </span>
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Código o nombre..."
-              style={{
-                padding: '4px 8px',
-                fontSize: '11.5px',
-                border: '1px solid var(--color-border)',
-                borderRadius: '4px',
-                outline: 'none',
-                width: '180px'
-              }}
-            />
-          </div>
-
-          {/* Filtro por estado */}
-          <div className="discipline-filters">
-            {['Todos', 'Operativo', 'En mantenimiento'].map((st) => (
-              <label
-                key={st}
-                className={`filter-chip ${filterStatus === st ? 'active' : ''}`}
-                onClick={() => setFilterStatus(st)}
-                style={{ cursor: 'pointer' }}
-              >
-                <span className="chip-box">{filterStatus === st ? '■' : '□'}</span>
-                <span className="chip-label">{st}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        <div className="workbench-toolbar-right">
-          <div className="incidents-header-title">
-            <h2 className="incidents-panel-heading">Cartera activa</h2>
-            <span className="incidents-panel-count">
-              {filteredBuildings.length} edificios
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. GRID PRINCIPAL: RESUMEN INSTITUCIONAL (IZQ) + LISTA GLOBAL DE EDIFICIOS (DER) */}
+      {/* 2. GRID PRINCIPAL: RESUMEN INSTITUCIONAL (IZQ) + LISTA LIMPIA DE EDIFICIOS (DER) */}
       <div
         style={{
           display: 'grid',
@@ -146,8 +78,8 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
           background: '#ffffff'
         }}
       >
-        {/* COLUMNA IZQUIERDA: RESUMEN TÉCNICO DE LA ENTIDAD */}
-        <div className="panel-left-info" style={{ width: '100%' }}>
+        {/* COLUMNA IZQUIERDA: RESUMEN TÉCNICO DE LA ENTIDAD CON HOVER DE UBICACIÓN */}
+        <div className="panel-left-info" style={{ width: '100%', padding: '16px' }}>
           <div className="info-group">
             <span className="info-group-title">INFORMACIÓN ENTIDAD</span>
             <dl className="info-specs-list">
@@ -155,20 +87,51 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
                 <dt className="spec-label">Institución</dt>
                 <dd className="spec-val">Univ. de Alicante</dd>
               </div>
-              <div className="info-spec-row">
-                <dt className="spec-label">CIF</dt>
-                <dd className="spec-val">Q-0318001-F</dd>
+
+              {/* Fila con hover interactivo de ubicación */}
+              <div
+                className="info-spec-row"
+                style={{ position: 'relative', cursor: 'help' }}
+                onMouseEnter={() => setHoverLocation(true)}
+                onMouseLeave={() => setHoverLocation(false)}
+              >
+                <dt className="spec-label">Ubicación</dt>
+                <dd className="spec-val" style={{ color: 'var(--blue-primary)', textDecoration: 'underline dotted' }}>
+                  San Vicente del Raspeig
+                </dd>
+
+                {hoverLocation && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      right: 0,
+                      background: '#0f172a',
+                      color: '#ffffff',
+                      padding: '8px 10px',
+                      borderRadius: '4px',
+                      fontSize: '11px',
+                      lineHeight: '1.4',
+                      zIndex: 200,
+                      boxShadow: '0 6px 16px rgba(0,0,0,0.2)',
+                      pointerEvents: 'none'
+                    }}
+                  >
+                    <div style={{ fontWeight: 600 }}>Campus Principal UA</div>
+                    <div style={{ color: '#94a3b8', fontSize: '10px' }}>
+                      Ctra. de San Vicente del Raspeig s/n, 03690 Alicante
+                    </div>
+                  </div>
+                )}
               </div>
+
               <div className="info-spec-row">
                 <dt className="spec-label">Edificios totales</dt>
                 <dd className="spec-val">{buildings.length}</dd>
               </div>
               <div className="info-spec-row">
-                <dt className="spec-label">Superficie global</dt>
-                <dd className="spec-val">142.500 m²</dd>
-              </div>
-              <div className="info-spec-row">
-                <dt className="spec-label">Técnicos colegiados</dt>
+                <dt className="spec-label">Técnicos asignados</dt>
                 <dd className="spec-val">{architects.length}</dd>
               </div>
               <div className="info-spec-row">
@@ -178,30 +141,10 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
                 </dd>
               </div>
               <div className="info-spec-row">
-                <dt className="spec-label">Tasa de resolución</dt>
+                <dt className="spec-label">Tasa resolución</dt>
                 <dd className="spec-val spec-cee-highlight">87%</dd>
               </div>
             </dl>
-          </div>
-
-          <hr className="info-divider" />
-
-          <div className="info-group">
-            <span className="info-group-title">DISTRIBUCIÓN PATRIMONIAL</span>
-            <div style={{ fontSize: '11.5px', color: 'var(--color-text-body)', spaceY: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                <span>Campus San Vicente</span>
-                <strong style={{ fontFamily: 'var(--font-mono)' }}>10 edificios</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                <span>Sede Canalejas (Alicante)</span>
-                <strong style={{ fontFamily: 'var(--font-mono)' }}>1 edificio</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                <span>Parque Científico</span>
-                <strong style={{ fontFamily: 'var(--font-mono)' }}>1 edificio</strong>
-              </div>
-            </div>
           </div>
 
           <hr className="info-divider" />
@@ -220,51 +163,35 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
               </div>
               <div className="mini-loading-details">
                 <span className="mini-loading-label">Base de datos federada</span>
-                <span className="mini-loading-subtext">{buildings.length} gemelos digitales activos</span>
+                <span className="mini-loading-subtext">{buildings.length} modelos BIM activos</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* COLUMNA DERECHA: TABLA GLOBAL DE EDIFICIOS DE LA ENTIDAD */}
+        {/* COLUMNA DERECHA: TABLA MINIMALISTA DE EDIFICIOS (SIN RUIDO, SIN FILTROS) */}
         <div style={{ overflowY: 'auto', padding: '16px 20px', background: '#ffffff' }}>
           <div className="tech-table-container">
             <table className="tech-table">
               <thead>
                 <tr>
-                  <th>Código UA</th>
+                  <th style={{ width: '110px' }}>Código</th>
                   <th>Edificio</th>
-                  <th>Ubicación / Campus</th>
-                  <th>Superficie</th>
-                  <th>Plantas</th>
                   <th>Arquitecto / Técnico</th>
                   <th>Incidencias</th>
-                  <th>CEE</th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th style={{ textAlign: 'right', width: '160px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredBuildings.map((b) => (
+                {buildings.map((b) => (
                   <tr key={b.id}>
                     <td>
                       <span className="code-badge">{b.code}</span>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text-main)', fontSize: '12.5px' }}>
                         {b.name}
                       </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
-                        {b.use} · {b.year}
-                      </div>
-                    </td>
-                    <td style={{ color: 'var(--color-text-muted)' }}>
-                      {b.campus}
-                    </td>
-                    <td style={{ fontFamily: 'var(--font-mono)' }}>
-                      {b.totalArea}
-                    </td>
-                    <td style={{ fontFamily: 'var(--font-mono)' }}>
-                      {b.floorsText || `${b.floors} plantas`}
                     </td>
                     <td>
                       <div style={{ fontWeight: 500, color: 'var(--color-text-main)' }}>
@@ -282,7 +209,7 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
                           textDecoration: 'underline'
                         }}
                       >
-                        Cambiar técnico
+                        Cambiar
                       </button>
                     </td>
                     <td>
@@ -291,11 +218,6 @@ export const EntityDashboard = ({ activeTab, setActiveTab }) => {
                       </span>
                       <span style={{ color: 'var(--color-text-muted)', fontSize: '10.5px', marginLeft: '6px' }}>
                         ({b.resolvedIncidents} resueltas)
-                      </span>
-                    </td>
-                    <td>
-                      <span className="spec-cee-highlight" style={{ fontSize: '11px', padding: '1px 6px' }}>
-                        {b.cee}
                       </span>
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>

@@ -1,288 +1,516 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { Building3DCanvas } from '../components/Building3DCanvas';
+import { ThreeBimViewer } from '../components/ThreeBimViewer';
 
 export const StudentPortal = () => {
   const {
     activeBuilding,
-    activeLevel,
-    buildings,
-    setActiveBuildingId,
     incidents,
-    selectedIncidentId,
-    handleSelectIncident,
-    toggleAffectedMe,
-    deleteIncident,
-    setIsNewIncidentModalOpen,
+    addIncident,
     addToast
   } = useApp();
 
-  const [studentTab, setStudentTab] = useState('model'); // 'model' | 'my-reports'
+  // Modal / Drawer de Mis Incidencias
+  const [isMyIncidentsOpen, setIsMyIncidentsOpen] = useState(false);
 
-  const buildingIncidents = incidents.filter(
-    (i) => i.buildingId === activeBuilding.id
-  );
+  // Popover / Sheet para registrar incidencia en el punto marcado
+  const [markedPoint, setMarkedPoint] = useState(null); // { worldPos, screenPos }
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [photoPreview, setPhotoPreview] = useState(null);
+
+  // Cámara
+  const fileInputRef = useRef(null);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const videoRef = useRef(null);
+  const mediaStreamRef = useRef(null);
 
   const myReports = incidents.filter(
     (i) => i.reporter.includes('Javier')
   );
 
-  const handleRoomClick = (room) => {
-    setIsNewIncidentModalOpen(true);
-    addToast(`Espacio seleccionado: ${room.name}.`, 'info');
+  // Clic en el modelo 3D para marcar un punto
+  const handleCanvasClick = ({ worldPos, screenPos }) => {
+    setTitle('');
+    setDescription('');
+    setPhotoPreview(null);
+    setMarkedPoint({ worldPos, screenPos });
+  };
+
+  // Activar cámara del dispositivo
+  const handleTriggerCamera = () => {
+    // Si estamos en móvil o el usuario prefiere input nativo:
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  // Captura mediante input de archivo / cámara nativa
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result);
+        addToast('Foto capturada con la cámara.', 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Iniciar webcam en vivo en navegador si se solicita
+  const startLiveWebcam = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      mediaStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+      setIsCameraActive(true);
+    } catch (err) {
+      console.warn('Cámara web no disponible, usando selector nativo:', err);
+      if (fileInputRef.current) fileInputRef.current.click();
+    }
+  };
+
+  const captureLiveWebcam = () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = videoRef.current.videoWidth || 640;
+    canvas.height = videoRef.current.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg');
+    setPhotoPreview(dataUrl);
+
+    // Detener stream
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+    }
+    setIsCameraActive(false);
+    addToast('Foto capturada.', 'success');
+  };
+
+  const closeLiveWebcam = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+    }
+    setIsCameraActive(false);
+  };
+
+  // Enviar reporte
+  const handleSubmitReport = (e) => {
+    e.preventDefault();
+    if (!title.trim() || !markedPoint) return;
+
+    addIncident({
+      title: title.trim(),
+      description: description.trim() || 'Incidencia notificada por alumno en el modelo 3D.',
+      worldPos: markedPoint.worldPos,
+      location: `Punto 3D (${markedPoint.worldPos.x}, ${markedPoint.worldPos.y})`,
+      photo: photoPreview
+    });
+
+    setMarkedPoint(null);
+    setPhotoPreview(null);
+    addToast('Incidencia enviada al equipo de mantenimiento.', 'success');
   };
 
   return (
-    <main className="main-content" id="main-content">
-      {/* 1. CABECERA ALUMNADO */}
-      <section className="building-header">
-        <div className="building-header-left">
-          <div className="building-title-row">
-            <h1 className="building-title">Reporte de Incidencias</h1>
-            <span className="building-tag tag-type">Portal Alumnado</span>
-            <span className="building-tag tag-cee">{activeBuilding.name}</span>
-          </div>
-          <p className="building-meta">
-            Haz clic sobre una estancia en el modelo 3D o confirma una incidencia existente (+1 Me afecta).
-          </p>
+    <main
+      className="main-content"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        width: '100%',
+        position: 'relative',
+        background: '#f8fafc'
+      }}
+    >
+      {/* 1. CABECERA ALUMNO ULTRA-MINIMALISTA */}
+      <section
+        className="building-header"
+        style={{
+          padding: '8px 16px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexShrink: 0
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--color-text-main)' }}>
+            {activeBuilding.name}
+          </span>
+          <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }} className="hidden sm:inline">
+            · Toca cualquier zona del 3D para reportar una avería
+          </span>
         </div>
 
-        <div className="building-header-actions">
-          <button className="btn-primary-blue" onClick={() => setIsNewIncidentModalOpen(true)}>
-            <span>+ Reportar incidencia</span>
-          </button>
-        </div>
-      </section>
-
-      {/* 2. BARRA DE CONTROLES */}
-      <section className="workbench-toolbar">
-        <span className="cad-crosshair cross-head-left" aria-hidden="true">+</span>
-        <span className="cad-crosshair cross-head-div1" aria-hidden="true">+</span>
-        <span className="cad-crosshair cross-head-right" aria-hidden="true">+</span>
-
-        <div className="workbench-toolbar-left" style={{ gap: '16px' }}>
-          {/* Selector de edificio */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600 }}>
-              Edificio:
-            </span>
-            <select
-              value={activeBuilding.id}
-              onChange={(e) => setActiveBuildingId(e.target.value)}
-              style={{
-                padding: '4px 8px',
-                fontSize: '11.5px',
-                border: '1px solid var(--color-border)',
-                borderRadius: '4px',
-                background: '#ffffff',
-                fontWeight: 600,
-                color: 'var(--color-text-main)',
-                cursor: 'pointer'
-              }}
-            >
-              {buildings.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Alternador de pestaña Alumno */}
-          <div className="view-mode-selector">
-            <button
-              className={`view-mode-btn ${studentTab === 'model' ? 'active' : ''}`}
-              onClick={() => setStudentTab('model')}
-            >
-              Visor 3D y Aulas
-            </button>
-            <button
-              className={`view-mode-btn ${studentTab === 'my-reports' ? 'active' : ''}`}
-              onClick={() => setStudentTab('my-reports')}
-            >
-              Mis incidencias ({myReports.length})
-            </button>
-          </div>
-        </div>
-
-        <div className="workbench-toolbar-right">
-          <div className="incidents-header-title">
-            <h2 className="incidents-panel-heading">Incidencias activas</h2>
-            <span className="incidents-panel-count">
-              {buildingIncidents.length} ▲
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. CONTENIDO: VISOR 3D O MIS REPORTES */}
-      {studentTab === 'model' ? (
-        <div
+        {/* Botón Arriba a la derecha: "Mis incidencias" */}
+        <button
+          onClick={() => setIsMyIncidentsOpen(true)}
           style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 340px',
-            flex: 1,
-            minHeight: 0,
-            overflow: 'hidden',
-            background: '#ffffff'
+            padding: '5px 12px',
+            borderRadius: '4px',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            color: 'var(--blue-primary)',
+            background: 'var(--blue-primary-light)',
+            border: '1px solid var(--blue-primary-border)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px'
           }}
         >
-          {/* VISOR 3D CENTRAL */}
-          <div className="viewport-3d-wrapper" style={{ flex: 1, position: 'relative' }}>
-            <div className="bim-file-badge">
-              <span className="bim-file-name">{activeBuilding.name}</span>
-              <span className="bim-file-details">Haz clic en un aula para reportar</span>
+          <span>Mis incidencias</span>
+          <span
+            style={{
+              background: 'var(--blue-primary)',
+              color: '#ffffff',
+              fontSize: '10px',
+              padding: '1px 5px',
+              borderRadius: '10px',
+              fontWeight: 700
+            }}
+          >
+            {myReports.length}
+          </span>
+        </button>
+      </section>
+
+      {/* 2. MODELO 3D COMO PARTE PRINCIPAL */}
+      <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+        <ThreeBimViewer
+          incidents={incidents.filter((i) => i.buildingId === activeBuilding.id)}
+          onCanvasClick={handleCanvasClick}
+        />
+
+        {/* Input nativo de cámara móvil oculto */}
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          ref={fileInputRef}
+          style={{ display: 'none' }}
+          onChange={handleFileChange}
+        />
+
+        {/* 3. VENTANA FLOTANTE / BOTTOM-SHEET PARA AÑADIR INCIDENCIA EN EL PUNTO MARCADO */}
+        {markedPoint && (
+          <div
+            style={{
+              position: 'absolute',
+              left: window.innerWidth < 640 ? '12px' : `${Math.min(window.innerWidth - 320, Math.max(16, markedPoint.screenPos.x - 140))}px`,
+              right: window.innerWidth < 640 ? '12px' : 'auto',
+              bottom: window.innerWidth < 640 ? '12px' : 'auto',
+              top: window.innerWidth < 640 ? 'auto' : `${Math.max(16, markedPoint.screenPos.y - 250)}px`,
+              width: window.innerWidth < 640 ? 'auto' : '300px',
+              background: '#ffffff',
+              border: '1px solid var(--blue-primary)',
+              borderRadius: '8px',
+              boxShadow: '0 12px 30px -5px rgba(29, 78, 216, 0.3)',
+              zIndex: 350,
+              padding: '14px',
+              fontFamily: 'var(--font-family)',
+              animation: 'fadeIn 0.15s ease-out'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Flecha apuntadora (en escritorio) */}
+            {window.innerWidth >= 640 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: '-6px',
+                  left: '50%',
+                  transform: 'translateX(-50%) rotate(45deg)',
+                  width: '12px',
+                  height: '12px',
+                  background: '#ffffff',
+                  borderRight: '1px solid var(--blue-primary)',
+                  borderBottom: '1px solid var(--blue-primary)'
+                }}
+              />
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-main)' }}>
+                📍 Notificar avería aquí
+              </span>
+              <button
+                onClick={() => setMarkedPoint(null)}
+                style={{ fontSize: '13px', color: 'var(--color-text-muted)', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
             </div>
 
-            <Building3DCanvas onRoomClick={handleRoomClick} />
+            <form onSubmit={handleSubmitReport} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <input
+                type="text"
+                placeholder="¿Qué problema hay? (ej. Luz fundida)"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                style={{
+                  fontSize: '12px',
+                  padding: '6px 8px',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: '4px',
+                  outline: 'none',
+                  width: '100%'
+                }}
+              />
 
-            {/* Hotspots numerados sobre el visor */}
-            <div className="hotspots-layer">
-              {buildingIncidents.map((inc) => {
-                const isSelected = String(selectedIncidentId) === String(inc.id);
-                return (
+              <textarea
+                rows={2}
+                placeholder="Descripción adicional..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                style={{
+                  fontSize: '11.5px',
+                  padding: '6px 8px',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: '4px',
+                  outline: 'none',
+                  width: '100%',
+                  resize: 'none'
+                }}
+              />
+
+              {/* Botón para abrir la cámara */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={handleTriggerCamera}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '6px 10px',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    color: 'var(--color-text-main)',
+                    background: 'var(--color-bg-surface)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '4px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>📷</span>
+                  <span>Hacer foto con cámara</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={startLiveWebcam}
+                  title="Abrir visor de cámara"
+                  style={{
+                    padding: '6px 8px',
+                    fontSize: '11.5px',
+                    color: 'var(--blue-primary)',
+                    background: 'var(--blue-primary-light)',
+                    border: '1px solid var(--blue-primary-border)',
+                    borderRadius: '4px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Webcam
+                </button>
+              </div>
+
+              {/* Vista previa de foto */}
+              {photoPreview && (
+                <div style={{ position: 'relative', borderRadius: '4px', overflow: 'hidden', height: '80px', border: '1px solid var(--color-border)' }}>
+                  <img src={photoPreview} alt="Captura" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   <button
-                    key={inc.id}
-                    className={`hotspot-bubble ${isSelected ? 'active' : ''}`}
-                    style={inc.hotspotPos}
-                    onClick={() => handleSelectIncident(inc)}
+                    type="button"
+                    onClick={() => setPhotoPreview(null)}
+                    style={{
+                      position: 'absolute',
+                      top: '4px',
+                      right: '4px',
+                      background: 'rgba(0,0,0,0.6)',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '50%',
+                      width: '18px',
+                      height: '18px',
+                      fontSize: '11px',
+                      cursor: 'pointer'
+                    }}
                   >
-                    <span className="hotspot-number">{inc.num}</span>
+                    ✕
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn-primary-blue"
+                style={{ width: '100%', padding: '7px 12px', fontSize: '12px', marginTop: '4px' }}
+              >
+                Enviar incidencia
+              </button>
+            </form>
           </div>
+        )}
+      </div>
 
-          {/* PANEL DERECHO: INCIDENCIAS EXISTENTES (+1 ME AFECTA) */}
-          <div className="panel-right-incidents">
-            <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)', background: 'var(--color-bg-surface)' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-main)', display: 'block' }}>
-                Averías en {activeBuilding.name}
-              </span>
-              <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
-                Pulsa "+1 Me afecta" para apoyar el reporte y evitar duplicados.
-              </span>
+      {/* 4. MODAL / VISOR EN VIVO DE CÁMARA */}
+      {isCameraActive && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.85)',
+            zIndex: 500,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div style={{ maxWidth: '440px', width: '100%', background: '#ffffff', borderRadius: '8px', overflow: 'hidden' }}>
+            <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 700, fontSize: '12px' }}>Cámara del dispositivo</span>
+              <button onClick={closeLiveWebcam} style={{ fontSize: '13px', cursor: 'pointer' }}>✕</button>
             </div>
-
-            <div className="incidents-scroll-list">
-              {buildingIncidents.map((inc) => {
-                const isSelected = String(selectedIncidentId) === String(inc.id);
-
-                return (
-                  <div
-                    key={inc.id}
-                    className={`incident-card-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => handleSelectIncident(inc)}
-                  >
-                    <div className="card-item-left">
-                      <div className={`incident-num-badge ${isSelected ? 'badge-active' : ''}`}>
-                        {inc.num}
-                      </div>
-                    </div>
-                    <div className="card-item-body">
-                      <h3 className="incident-item-title">{inc.title}</h3>
-                      <div className="incident-item-tags">
-                        <span className={`priority-indicator priority-${inc.severity}`}>
-                          <span className="priority-label">{inc.severityLabel}</span>
-                        </span>
-                        <span className="item-tag-separator">·</span>
-                        <span className="item-location-text">{inc.location}</span>
-                      </div>
-
-                      <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
-                          {inc.affectedCount} afectados
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleAffectedMe(inc.id);
-                          }}
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            padding: '3px 8px',
-                            borderRadius: '4px',
-                            border: inc.hasAffectedMe ? '1px solid var(--blue-primary)' : '1px solid var(--color-border)',
-                            background: inc.hasAffectedMe ? 'var(--blue-primary)' : '#ffffff',
-                            color: inc.hasAffectedMe ? '#ffffff' : 'var(--blue-primary)',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {inc.hasAffectedMe ? 'Te afecta (✓)' : '+1 Me afecta'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+            <div style={{ background: '#000000', position: 'relative', height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <video ref={videoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            </div>
+            <div style={{ padding: '12px', display: 'flex', justifyContent: 'center', gap: '10px', background: 'var(--color-bg-surface)' }}>
+              <button
+                type="button"
+                className="btn-primary-blue"
+                onClick={captureLiveWebcam}
+                style={{ padding: '8px 20px', fontSize: '12px', borderRadius: '20px' }}
+              >
+                Capturar foto 📸
+              </button>
             </div>
           </div>
         </div>
-      ) : (
-        /* PESTAÑA: MIS INCIDENCIAS REPORTADAS */
-        <div style={{ padding: '20px', overflowY: 'auto', flex: 1, background: '#ffffff' }}>
-          <div className="tech-table-container">
-            <table className="tech-table">
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Incidencia</th>
-                  <th>Edificio y Ubicación</th>
-                  <th>Fecha</th>
-                  <th>Estado</th>
-                  <th>Respuesta Técnica</th>
-                  <th style={{ textAlign: 'right' }}>Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {myReports.length > 0 ? (
-                  myReports.map((inc) => (
-                    <tr key={inc.id}>
-                      <td>
-                        <span className="code-badge">{inc.codeNumber}</span>
-                      </td>
-                      <td style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
-                        {inc.title}
-                      </td>
-                      <td style={{ color: 'var(--color-text-muted)' }}>
-                        {inc.buildingName} · {inc.location}
-                      </td>
-                      <td style={{ fontFamily: 'var(--font-mono)' }}>
-                        {inc.date}
-                      </td>
-                      <td>
-                        <span className={`status-badge ${inc.status === 'Resuelta' ? 'operativo' : 'mantenimiento'}`}>
-                          {inc.status}
-                        </span>
-                      </td>
-                      <td style={{ fontStyle: 'italic', color: 'var(--color-text-muted)', fontSize: '11.5px' }}>
-                        {inc.technicalNotes || 'En cola de inspección.'}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          className="btn-table-action-subtle"
-                          onClick={() => {
-                            if (window.confirm('¿Cancelar este reporte?')) {
-                              deleteIncident(inc.id);
-                            }
-                          }}
-                        >
-                          Cancelar
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="7" style={{ textAlign: 'center', padding: '30px', color: 'var(--color-text-muted)' }}>
-                      No tienes incidencias reportadas activas.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+      )}
+
+      {/* 5. DRAWER / MODAL: "MIS INCIDENCIAS" (AL PULSAR EL BOTÓN ARRIBA A LA DERECHA) */}
+      {isMyIncidentsOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 400,
+            display: 'flex',
+            justifyContent: 'flex-end'
+          }}
+          onClick={() => setIsMyIncidentsOpen(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              height: '100%',
+              background: '#ffffff',
+              boxShadow: '-6px 0 25px rgba(0,0,0,0.2)',
+              display: 'flex',
+              flexDirection: 'column',
+              fontFamily: 'var(--font-family)',
+              animation: 'slideLeft 0.2s ease-out'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera drawer */}
+            <div
+              style={{
+                padding: '14px 18px',
+                borderBottom: '1px solid var(--color-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between'
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--color-text-main)' }}>
+                  Mis incidencias reportadas
+                </h3>
+                <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                  {myReports.length} avisos enviados
+                </span>
+              </div>
+              <button
+                onClick={() => setIsMyIncidentsOpen(false)}
+                style={{ fontSize: '14px', color: 'var(--color-text-muted)', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Lista de incidencias reportadas */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+              {myReports.length > 0 ? (
+                myReports.map((inc) => (
+                  <div
+                    key={inc.id}
+                    style={{
+                      padding: '12px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--color-border)',
+                      marginBottom: '10px',
+                      background: 'var(--color-bg-surface)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span className="code-badge" style={{ fontSize: '10px' }}>
+                        {inc.codeNumber}
+                      </span>
+                      <span
+                        className={`status-badge ${inc.status === 'Resuelta' ? 'operativo' : 'mantenimiento'}`}
+                        style={{ fontSize: '10px' }}
+                      >
+                        {inc.status}
+                      </span>
+                    </div>
+
+                    <div style={{ fontWeight: 600, fontSize: '12.5px', color: 'var(--color-text-main)', marginBottom: '4px' }}>
+                      {inc.title}
+                    </div>
+
+                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '6px' }}>
+                      {inc.location} · {inc.date}
+                    </div>
+
+                    {inc.technicalNotes && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: 'var(--color-text-body)',
+                          background: '#ffffff',
+                          padding: '6px 8px',
+                          borderRadius: '4px',
+                          border: '1px solid var(--color-border)',
+                          fontStyle: 'italic'
+                        }}
+                      >
+                        Respuesta: "{inc.technicalNotes}"
+                      </div>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--color-text-muted)', fontSize: '12px' }}>
+                  No tienes incidencias registradas. Toca cualquier punto del modelo 3D para añadir una.
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
