@@ -1,436 +1,209 @@
 // ============================================================
-// SITEPILOT — DATOS DE DEMOSTRACIÓN TÉCNICOS ARQUITECTÓNICOS
-// Basado en el esquema de la Universidad de Alicante
+// SITEPILOT — Datos de demostración (en memoria)
+// Universidad de Alicante · Campus de San Vicente del Raspeig
+// Todos los edificios comparten de momento el mismo modelo 3D
+// (planta baja del edificio 0033) a efectos de demo.
 // ============================================================
 
-export const INITIAL_BUILDINGS = [
-  {
-    id: "b1",
-    name: "Biblioteca General",
-    code: "0017·BG",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "1998 · rehab. 2021",
-    floorsText: "S-1 + PB + 3",
-    floors: 4,
-    architectId: "arc1",
-    architectName: "Elena Gómez",
-    architectRole: "Arquitecta Superior Colegiada",
-    status: "Operativo",
-    use: "Biblioteca",
-    cee: "B",
-    modelStatus: "Sincronizado IFC4",
-    modelVersion: "BG-BIM-Federado.ifc v12",
-    modelSize: "48.212 elementos",
-    lastUpdated: "hace 4 min",
-    openIncidents: 7,
-    resolvedIncidents: 24,
-    totalArea: "15.200 m²"
-  },
-  {
-    id: "b2",
-    name: "Edificio Politécnica IV",
-    code: "0024·EPS4",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "2006",
-    floorsText: "PB + 3",
-    floors: 4,
-    architectId: "arc2",
-    architectName: "Ana Martínez",
-    architectRole: "Arquitecta Técnica Colegiada",
-    status: "Operativo",
-    use: "Docente / Laboratorios",
-    cee: "B",
-    modelStatus: "Sincronizado IFC 4x3",
-    modelVersion: "EPS4-BIM-Mantenimiento.ifc v8",
-    modelSize: "36.840 elementos",
-    lastUpdated: "hace 2 horas",
-    openIncidents: 8,
-    resolvedIncidents: 22,
-    totalArea: "12.450 m²"
-  },
-  {
-    id: "b3",
-    name: "Aulario II",
-    code: "0012·AUL2",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "2001",
-    floorsText: "PB + 2",
-    floors: 3,
-    architectId: "arc3",
-    architectName: "Carlos Ruiz",
-    architectRole: "Ingeniero de Edificación",
-    status: "Operativo",
-    use: "Aulario Docente",
-    cee: "C",
-    modelStatus: "Sincronizado IFC4",
-    modelVersion: "AUL2-Federado.ifc v5",
-    modelSize: "29.150 elementos",
-    lastUpdated: "ayer",
-    openIncidents: 5,
-    resolvedIncidents: 18,
-    totalArea: "8.900 m²"
-  },
-  {
-    id: "b4",
-    name: "Facultad de Ciencias",
-    code: "0005·CIE",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "1994 · rehab. 2019",
-    floorsText: "S-1 + PB + 2",
-    floors: 3,
-    architectId: "arc4",
-    architectName: "Marcos Sanchís",
-    architectRole: "Ingeniero Técnico Industrial",
-    status: "En mantenimiento",
-    use: "Laboratorios Químicos",
-    cee: "C",
-    modelStatus: "Revisión pendiente",
-    modelVersion: "CIE-Federado.ifc v3",
-    modelSize: "52.400 elementos",
-    lastUpdated: "hace 3 días",
-    openIncidents: 6,
-    resolvedIncidents: 14,
-    totalArea: "18.600 m²"
-  },
-  {
-    id: "b5",
-    name: "Aulario I",
-    code: "0011·AUL1",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "1996",
-    floorsText: "PB + 1",
-    floors: 2,
-    architectId: "arc2",
-    architectName: "Ana Martínez",
-    architectRole: "Arquitecta Técnica Colegiada",
-    status: "Operativo",
-    use: "Aulario Docente",
-    cee: "B",
-    modelStatus: "Sincronizado IFC4",
-    modelVersion: "AUL1-Rev.ifc v4",
-    modelSize: "21.300 elementos",
-    lastUpdated: "hace 1 semana",
-    openIncidents: 4,
-    resolvedIncidents: 15,
-    totalArea: "7.100 m²"
-  },
-  {
-    id: "b6",
-    name: "Edificio Germán Bernácer",
-    code: "0008·ECO",
-    campus: "Campus de San Vicente del Raspeig",
-    year: "1999",
-    floorsText: "PB + 2",
-    floors: 3,
-    architectId: "arc3",
-    architectName: "Carlos Ruiz",
-    architectRole: "Ingeniero de Edificación",
-    status: "Operativo",
-    use: "Económicas y Empresariales",
-    cee: "B",
-    modelStatus: "Sincronizado IFC4",
-    modelVersion: "ECO-BIM-General.ifc v6",
-    modelSize: "31.900 elementos",
-    lastUpdated: "hace 4 días",
-    openIncidents: 8,
-    resolvedIncidents: 19,
-    totalArea: "9.750 m²"
-  }
+export const ENTITY = {
+  name: 'Universidad de Alicante',
+  short: 'UA',
+  department: 'Servicio de Infraestructuras'
+};
+
+export const INITIAL_FOLDERS = [
+  { id: 'f1', name: 'Facultad Ciencias', createdAt: '12/09/2026' },
+  { id: 'f2', name: 'Economía', createdAt: '12/09/2026' },
+  { id: 'f3', name: 'Bibliotecas', createdAt: '14/09/2026' }
 ];
 
 export const INITIAL_ARCHITECTS = [
-  {
-    id: "arc1",
-    name: "Elena Gómez",
-    email: "elena.gomez@ua.es",
-    role: "Arquitecta Superior Colegiada",
-    specialty: "Eficiencia Energética y Cubiertas",
-    collegeNumber: "COACV-8821",
-    buildingsCount: 1,
-    activeTickets: 7,
-    status: "Activo"
-  },
-  {
-    id: "arc2",
-    name: "Ana Martínez",
-    email: "ana.martinez@ua.es",
-    role: "Arquitecta Técnica Colegiada",
-    specialty: "Climatización e Instalaciones BIM",
-    collegeNumber: "COAAT-A-3482",
-    buildingsCount: 2,
-    activeTickets: 12,
-    status: "Activo"
-  },
-  {
-    id: "arc3",
-    name: "Carlos Ruiz",
-    email: "carlos.ruiz@ua.es",
-    role: "Ingeniero de Edificación",
-    specialty: "Estructuras y Envolventes",
-    collegeNumber: "COAAT-A-2915",
-    buildingsCount: 2,
-    activeTickets: 13,
-    status: "Activo"
-  },
-  {
-    id: "arc4",
-    name: "Marcos Sanchís",
-    email: "marcos.sanchis@ua.es",
-    role: "Ingeniero Técnico Industrial",
-    specialty: "Redes Eléctricas y Climatización",
-    collegeNumber: "COGITI-A-5104",
-    buildingsCount: 1,
-    activeTickets: 6,
-    status: "Activo"
-  }
+  { id: 'arc1', name: 'Elena Gómez', role: 'Arquitecta', college: 'COACV-8821' },
+  { id: 'arc2', name: 'Ana Martínez', role: 'Arquitecta técnica', college: 'COAAT-A-3482' },
+  { id: 'arc3', name: 'Carlos Ruiz', role: 'Ingeniero de edificación', college: 'COAAT-A-2915' },
+  { id: 'arc4', name: 'Marcos Sanchís', role: 'Ingeniero técnico industrial', college: 'COGITI-A-5104' }
 ];
 
-// Incidencias técnicas con el esquema exacto de antiguo/
+const b = (id, folderId, code, name, use, architectId, floors, area, year, status = 'Operativo') => ({
+  id, folderId, code, name, use, architectId, floors, area, year, status,
+  model: 'GLB · Draco', modelUpdated: '28/11/2026'
+});
+
+export const INITIAL_BUILDINGS = [
+  b('b2', 'f1', '0024', 'Politécnica IV', 'Docente / Laboratorios', 'arc2', 'PB + 3', 12450, 2006),
+  b('b4', 'f1', '0005', 'Facultad de Ciencias I', 'Laboratorios', 'arc4', 'S-1 + PB + 2', 18600, 1994, 'En obras'),
+  b('b7', 'f1', '0006', 'Facultad de Ciencias II', 'Docente', 'arc3', 'PB + 2', 9800, 1998),
+  b('b8', 'f1', '0007', 'Facultad de Ciencias III', 'Investigación', 'arc4', 'PB + 3', 11200, 2004),
+  b('b3', 'f1', '0012', 'Aulario II', 'Aulario', 'arc3', 'PB + 2', 8900, 2001),
+  b('b6', 'f2', '0008', 'Germán Bernácer', 'Económicas y Empresariales', 'arc3', 'PB + 2', 9750, 1999),
+  b('b9', 'f2', '0009', 'Facultad de Económicas', 'Docente / Administrativo', 'arc1', 'PB + 3', 14300, 1997),
+  b('b5', 'f2', '0011', 'Aulario I', 'Aulario', 'arc2', 'PB + 1', 7100, 1996),
+  b('b1', 'f3', '0017', 'Biblioteca General', 'Biblioteca', 'arc1', 'S-1 + PB + 3', 15200, 1998),
+  b('b10', 'f3', '0033', 'Biblioteca de Ciencias', 'Biblioteca / Sala de estudio', 'arc2', 'PB', 4300, 2009)
+];
+
+// Usuario final de la demo
+export const CURRENT_USER_ID = 'u-javier';
+
+export const CATEGORIES = [
+  { id: 'electricidad', label: 'Electricidad' },
+  { id: 'iluminacion', label: 'Iluminación' },
+  { id: 'climatizacion', label: 'Climatización' },
+  { id: 'fontaneria', label: 'Agua / Fontanería' },
+  { id: 'carpinteria', label: 'Puertas y ventanas' },
+  { id: 'mobiliario', label: 'Mobiliario' },
+  { id: 'limpieza', label: 'Limpieza' },
+  { id: 'otros', label: 'Otro' }
+];
+
+export const categoryLabel = (id) => (CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1]).label;
+
+export const PRIORITIES = {
+  alta: { id: 'alta', label: 'Alta', color: '#EF4444', level: 3 },
+  media: { id: 'media', label: 'Media', color: '#F59E0B', level: 2 },
+  baja: { id: 'baja', label: 'Baja', color: '#10B981', level: 1 }
+};
+
+export const STATUS = {
+  abierta: { id: 'abierta', label: 'Recibida', color: '#2563EB' },
+  en_proceso: { id: 'en_proceso', label: 'En proceso', color: '#F59E0B' },
+  resuelta: { id: 'resuelta', label: 'Solucionada', color: '#10B981' }
+};
+
+const inc = (o) => ({
+  affectedCount: 1,
+  hasAffectedMe: false,
+  photo: null,
+  technicalNotes: '',
+  estimatedCost: 0,
+  replies: [],
+  ...o,
+  code: `#${String(o.num).padStart(3, '0')}`
+});
+
 export const INITIAL_INCIDENTS = [
-  {
-    id: "1",
-    num: 1,
-    codeNumber: "#001",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Filtración en junta de dilatación de cubierta",
-    severity: "critica",
-    severityLabel: "Crítica",
-    bars: 4,
-    location: "Cubierta · Zona técnica",
-    floorCode: "CUB",
-    ifcClass: "IfcCovering",
-    element: "Junta de dilatación JD-CUB-03",
-    globalId: "3p2Km$a91Bv4N1lw4HIKLP",
-    modelMaterial: "Membrana EPDM + babero aluminio",
-    level: "CUB +15,00",
-    lastInspection: "05/10/2026",
-    status: "Abierta",
-    priority: "Alta",
-    reporter: "Marta Gómez (Docente EPS)",
-    date: "05 Oct 2026",
-    description: "Filtración de agua en la junta perimetral que afecta al aislamiento térmico.",
-    technicalNotes: "Sellado con masilla de poliuretano y sustitución de chapa de remate.",
-    estimatedCost: 520,
-    affectedCount: 18,
-    hasAffectedMe: false,
-    hotspotPos: { top: "28%", left: "54%" }
-  },
-  {
-    id: "2",
-    num: 2,
-    codeNumber: "#002",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Puerta cortafuegos EI2 60 sin cierre automático",
-    severity: "alta",
-    severityLabel: "Alta",
-    bars: 3,
-    location: "P2 · Escalera protegida E2",
-    floorCode: "P2",
-    ifcClass: "IfcDoor",
-    element: "Puerta EI2 60-C5 - P2-E2-01",
-    globalId: "202Fr$t4X7Zf8N0ew3FLOH",
-    modelMaterial: "Andreu RF-60, acero galvanizado",
-    level: "P2 +7,80",
-    lastInspection: "12/09/2026",
-    status: "Abierta",
-    priority: "Alta",
-    reporter: "Javier Pérez (Estudiante UA)",
-    date: "12 Sep 2026",
-    description: "El brazo cierrapuertas ha perdido retención y la puerta queda abierta 15 cm.",
-    technicalNotes: "Ajuste de muelle y sustitución de retén electromagnético.",
-    estimatedCost: 140,
-    affectedCount: 32,
-    hasAffectedMe: true,
-    hotspotPos: { top: "66%", left: "63%" }
-  },
-  {
-    id: "3",
-    num: 3,
-    codeNumber: "#003",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Sobrecalentamiento en sala CPD (29,4 °C)",
-    severity: "alta",
-    severityLabel: "Alta",
-    bars: 3,
-    location: "S-1 · CPD",
-    floorCode: "S-1",
-    ifcClass: "IfcSpace",
-    element: "Recinto CPD Servidores S1-04",
-    globalId: "189Ax#k37Vp0M8qw9JPRTV",
-    modelMaterial: "Climatización precisión CRAC-02",
-    level: "S-1 -3,60",
-    lastInspection: "11/10/2026",
-    status: "En proceso",
-    priority: "Alta",
-    reporter: "David Navarro (Técnico Redes)",
-    date: "11 Oct 2026",
-    description: "Temperatura por encima del umbral de seguridad de 24°C en servidores centrales.",
-    technicalNotes: "Ventilador de condensadora 2 bloqueado. Repuesto en camino.",
-    estimatedCost: 380,
-    affectedCount: 12,
-    hasAffectedMe: false,
-    hotspotPos: { top: "68%", left: "64.5%" }
-  },
-  {
-    id: "4",
-    num: 4,
-    codeNumber: "#004",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Condensación en carpintería de fachada norte",
-    severity: "media",
-    severityLabel: "Media",
-    bars: 2,
-    location: "P1 · Sala de lectura 1B",
-    floorCode: "P1",
-    ifcClass: "IfcWindow",
-    element: "Muro cortina MC-P1-FN04",
-    globalId: "044Bq&r89Cz2L7xt5UVXYZ",
-    modelMaterial: "Schüco FWS 50, doble vidrio acústico",
-    level: "P1 +4,20",
-    lastInspection: "28/08/2026",
-    status: "Abierta",
-    priority: "Media",
-    reporter: "Laura Sanz (Estudiante)",
-    date: "28 Ago 2026",
-    description: "Puente térmico en el montante vertical provocando goteo sobre mesas de estudio.",
-    technicalNotes: "Revisar rotura de puente térmico y juntas EPDM del parteluz.",
-    estimatedCost: 260,
-    affectedCount: 9,
-    hasAffectedMe: false,
-    hotspotPos: { top: "62%", left: "68%" }
-  },
-  {
-    id: "5",
-    num: 5,
-    codeNumber: "#005",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Luminaria de emergencia sin autonomía",
-    severity: "media",
-    severityLabel: "Media",
-    bars: 2,
-    location: "PB · Vestíbulo",
-    floorCode: "PB",
-    ifcClass: "IfcLightFixture",
-    element: "Luminaria autónoma LE-PB-08",
-    globalId: "112Kp*w55Tt3K6yn8MNPQR",
-    modelMaterial: "Legrand URA21 LED 350lm",
-    level: "PB ±0,00",
-    lastInspection: "04/09/2026",
-    status: "Abierta",
-    priority: "Media",
-    reporter: "Alejandro Soler (Mantenimiento)",
-    date: "04 Sep 2026",
-    description: "El led de carga no se enciende tras el último corte de tensión programado.",
-    technicalNotes: "Batería de Ni-Cd agotada. Sustituir bloque autónomo.",
-    estimatedCost: 45,
-    affectedCount: 4,
-    hasAffectedMe: false,
-    hotspotPos: { top: "58%", left: "49.5%" }
-  },
-  {
-    id: "6",
-    num: 6,
-    codeNumber: "#006",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Mostrador de préstamo a 0,92 m de altura",
-    severity: "baja",
-    severityLabel: "Baja",
-    bars: 1,
-    location: "PB · Préstamo",
-    floorCode: "PB",
-    ifcClass: "IfcFurnishingElement",
-    element: "Mostrador atención MP-PB-01",
-    globalId: "099Rt%m12Vx7P4zc3QWTYU",
-    modelMaterial: "Tablero DM hidrófugo melaminado",
-    level: "PB ±0,00",
-    lastInspection: "20/09/2026",
-    status: "Abierta",
-    priority: "Baja",
-    reporter: "Javier Pérez (Estudiante UA)",
-    date: "20 Sep 2026",
-    description: "Incumplimiento de accesibilidad: no dispone de tramo rebajado a 0,80 m para sillas de ruedas.",
-    technicalNotes: "Programada carpintería adaptada en la próxima reforma de mostrador.",
-    estimatedCost: 450,
-    affectedCount: 15,
-    hasAffectedMe: true,
-    hotspotPos: { top: "64%", left: "55%" }
-  },
-  {
-    id: "7",
-    num: 7,
-    codeNumber: "#007",
-    buildingId: "b1",
-    buildingName: "Biblioteca General",
-    title: "Fisura en albardilla perimetral de cubierta",
-    severity: "baja",
-    severityLabel: "Baja",
-    bars: 1,
-    location: "Cubierta · Peto norte",
-    floorCode: "CUB",
-    ifcClass: "IfcCovering",
-    element: "Albardilla piedra caliza AL-CUB-12",
-    globalId: "331Zx$q78Lm9K2bv1ASDGH",
-    modelMaterial: "Caliza de Bateig 40x4 cm",
-    level: "CUB +15,00",
-    lastInspection: "01/10/2026",
-    status: "Resuelta",
-    priority: "Baja",
-    reporter: "Elena Gómez (Arquitecta)",
-    date: "01 Oct 2026",
-    description: "Fisura sin desplazamiento en junta de mortero.",
-    technicalNotes: "Rejuntado con mortero elástico hidrófugo terminado.",
-    estimatedCost: 90,
-    affectedCount: 2,
-    hasAffectedMe: false,
-    hotspotPos: { top: "57%", left: "54.5%" }
-  }
+  inc({
+    id: '1', num: 1, buildingId: 'b2', roomId: 'r04',
+    title: 'Proyector sin imagen',
+    description: 'El proyector del techo enciende pero no muestra señal por HDMI ni por VGA. Afecta a todas las clases de la mañana.',
+    category: 'electricidad', userPriority: 'alta', status: 'en_proceso',
+    worldPos: { x: -48.6, y: 0.05, z: -8.4 },
+    reporterId: CURRENT_USER_ID, reporter: 'Javier Pérez', date: '02/12/2026',
+    affectedCount: 14, hasAffectedMe: true,
+    technicalNotes: 'Revisar matriz HDMI en el armario del aula. Posible fallo de la tarjeta de entrada.',
+    estimatedCost: 180,
+    replies: [{ author: 'Ana Martínez', role: 'Técnica responsable', date: '03/12/2026', text: 'Recibido. El jueves pasa el técnico audiovisual a revisar la matriz de señal.' }]
+  }),
+  inc({
+    id: '2', num: 2, buildingId: 'b2', roomId: 'r03',
+    title: 'Fuga de agua junto a la fuente',
+    description: 'Hay un charco permanente bajo la fuente del hall. El suelo resbala.',
+    category: 'fontaneria', userPriority: 'alta', status: 'abierta',
+    worldPos: { x: -6.2, y: 0.05, z: 1.8 },
+    reporterId: 'u-2', reporter: 'Lucía Ferrer', date: '04/12/2026', affectedCount: 9
+  }),
+  inc({
+    id: '3', num: 3, buildingId: 'b2', roomId: 'r12',
+    title: 'Enchufes de la bancada 3 sin corriente',
+    description: 'Ninguno de los cuatro enchufes de la bancada 3 funciona. El resto del laboratorio sí.',
+    category: 'electricidad', userPriority: 'media', status: 'abierta',
+    worldPos: { x: 34.2, y: 0.05, z: -4.1 },
+    reporterId: 'u-3', reporter: 'Pablo Soler', date: '01/12/2026', affectedCount: 6,
+    technicalNotes: 'Probable diferencial del circuito C4 disparado. Ver cuadro CE-L21.'
+  }),
+  inc({
+    id: '4', num: 4, buildingId: 'b2', roomId: 'r02',
+    title: 'Fluorescente parpadeando',
+    description: 'Una de las luminarias de la galería parpadea constantemente desde hace una semana.',
+    category: 'iluminacion', userPriority: 'baja', status: 'abierta',
+    worldPos: { x: -12.5, y: 0.05, z: -17.2 },
+    reporterId: CURRENT_USER_ID, reporter: 'Javier Pérez', date: '28/11/2026', affectedCount: 3
+  }),
+  inc({
+    id: '5', num: 5, buildingId: 'b2', roomId: 'r08',
+    title: 'Aire acondicionado no enfría',
+    description: 'El split de la cafetería expulsa aire a temperatura ambiente. Por la tarde la sala supera los 28 °C.',
+    category: 'climatizacion', userPriority: 'media', status: 'en_proceso',
+    worldPos: { x: -64.8, y: 0.05, z: 14.9 },
+    reporterId: 'u-4', reporter: 'Teresa Mora', date: '25/11/2026', affectedCount: 21,
+    technicalNotes: 'Recarga de gas R-32 pendiente de pedido.', estimatedCost: 320
+  }),
+  inc({
+    id: '6', num: 6, buildingId: 'b2', roomId: 'r06',
+    title: 'Cisterna que no deja de correr',
+    description: 'La cisterna del segundo inodoro pierde agua continuamente.',
+    category: 'fontaneria', userPriority: 'baja', status: 'resuelta',
+    worldPos: { x: -66.4, y: 0.05, z: 2.2 },
+    reporterId: CURRENT_USER_ID, reporter: 'Javier Pérez', date: '18/11/2026', affectedCount: 2,
+    technicalNotes: 'Sustituido el mecanismo de descarga.', estimatedCost: 35,
+    replies: [{ author: 'Ana Martínez', role: 'Técnica responsable', date: '20/11/2026', text: 'Mecanismo sustituido. Gracias por avisar.' }]
+  }),
+  inc({
+    id: '7', num: 7, buildingId: 'b2', roomId: 'r13',
+    title: 'Puerta de emergencia no cierra',
+    description: 'La barra antipánico de la salida del laboratorio queda enganchada y la puerta no cierra sola.',
+    category: 'carpinteria', userPriority: 'alta', status: 'abierta',
+    worldPos: { x: 51.4, y: 0.05, z: 2.6 },
+    reporterId: 'u-5', reporter: 'Rubén Llorca', date: '05/12/2026', affectedCount: 4
+  }),
+  inc({
+    id: '8', num: 8, buildingId: 'b2', roomId: 'r10',
+    title: 'Banco roto en el corredor',
+    description: 'Un listón del banco junto a la entrada sur está suelto y tiene astillas.',
+    category: 'mobiliario', userPriority: 'baja', status: 'abierta',
+    worldPos: { x: 8.4, y: 0.05, z: 15.6 },
+    reporterId: 'u-6', reporter: 'Marta Gómez', date: '30/11/2026', affectedCount: 1
+  }),
+  inc({
+    id: '9', num: 9, buildingId: 'b2', roomId: 'r01',
+    title: 'Persiana atascada',
+    description: 'La persiana de la tercera ventana no sube. El aula queda a oscuras en ese lado.',
+    category: 'carpinteria', userPriority: 'media', status: 'resuelta',
+    worldPos: { x: -58.2, y: 0.05, z: -22.4 },
+    reporterId: 'u-7', reporter: 'Iván Lara', date: '20/11/2026', affectedCount: 5,
+    technicalNotes: 'Cinta sustituida.', estimatedCost: 25
+  })
 ];
 
-export const BUILDING_LEVELS = [
-  { code: "CUB", name: "Cubierta", height: "+15,00" },
-  { code: "P3", name: "Planta 3", height: "+11,40" },
-  {
-    code: "P2",
-    name: "Planta 2",
-    height: "+7,80",
-    subspaces: [
-      { name: "Sala de lectura 2A", area: "1012 m²" },
-      { name: "Núcleo", area: "405 m²" },
-      { name: "Fondo especializado 2B", area: "607 m²" },
-      { name: "Escalera protegida E2", area: "405 m²" }
-    ]
+// Notas técnicas por estancia. Clave: `${buildingId}:${roomId}`
+export const INITIAL_ROOM_NOTES = {
+  'b2:r04': {
+    walls: 'Ladrillo cerámico 11,5 cm + enlucido de yeso, pintura plástica',
+    floor: 'Terrazo 40×40',
+    ceiling: 'Falso techo registrable 60×60, h = 3,10 m',
+    sockets: '12',
+    circuit: 'C2 / C3 · Cuadro CE-A14',
+    hvac: 'Fancoil de techo FC-14 (2,8 kW)',
+    plumbing: '',
+    notes: 'Bajo la tarima discurre una canaleta con datos y corriente para la mesa del profesor.',
+    points: [
+      { id: 'p1', type: 'cuadro', label: 'CE-A14', pos: { x: -42.4, y: 1.4, z: -10.6 } },
+      { id: 'p2', type: 'enchufe', label: 'Tarima profesor', pos: { x: -44.6, y: 0.3, z: -6.0 } },
+      { id: 'p3', type: 'clima', label: 'FC-14', pos: { x: -48.6, y: 3.2, z: -8.2 } }
+    ],
+    updatedAt: '27/11/2026'
   },
-  { code: "P1", name: "Planta 1", height: "+4,20" },
-  { code: "PB", name: "Planta baja", height: "±0,00" },
-  { code: "S-1", name: "Sótano -1", height: "-3,60" }
-];
-
-export const USER_ROLES = {
-  ENTITY: {
-    id: "ENTITY",
-    userName: "Vicerrectorado de Infraestructuras",
-    userDepartment: "Servicio de Infraestructuras · UA",
-    initials: "UA",
-    badge: "Entidad Propietaria"
-  },
-  ARCHITECT: {
-    id: "ARCHITECT",
-    userName: "Ana Martínez",
-    userDepartment: "Arquitecta Técnica · COAAT-A",
-    initials: "AM",
-    badge: "Gestor Técnico"
-  },
-  STUDENT: {
-    id: "STUDENT",
-    userName: "Javier Pérez",
-    userDepartment: "Grado en Ing. Informática · UA",
-    initials: "JP",
-    badge: "Estudiante"
+  'b2:r12': {
+    walls: 'Panel sándwich lacado en blanco (laboratorio)',
+    floor: 'Vinílico conductivo en rollo',
+    ceiling: 'Losa vista pintada, instalaciones colgadas',
+    sockets: '24',
+    circuit: 'C1–C6 · Cuadro CE-L21',
+    hvac: 'Extracción forzada + rejillas de impulsión',
+    plumbing: 'Toma de agua y desagüe en cada bancada',
+    notes: '',
+    points: [
+      { id: 'p4', type: 'cuadro', label: 'CE-L21', pos: { x: 28.6, y: 1.4, z: -12.2 } },
+      { id: 'p5', type: 'agua', label: 'Llave general bancadas', pos: { x: 29.4, y: 0.4, z: 3.8 } }
+    ],
+    updatedAt: '21/11/2026'
   }
 };
+
+export const USER_PROFILES = {
+  ENTITY: { name: 'Servicio de Infraestructuras', detail: 'Universidad de Alicante', avatar: '/1.png' },
+  ARCHITECT: { name: 'Ana Martínez', detail: 'Arquitecta técnica · COAAT-A-3482', avatar: '/2.png' },
+  STUDENT: { name: 'Javier Pérez', detail: 'Estudiante · Ing. Multimedia', avatar: '/3.png' }
+};
+
+export const ARCHITECT_ID = 'arc2';

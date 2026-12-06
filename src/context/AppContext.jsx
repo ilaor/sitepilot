@@ -1,248 +1,187 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   INITIAL_BUILDINGS,
   INITIAL_ARCHITECTS,
   INITIAL_INCIDENTS,
-  BUILDING_LEVELS,
-  USER_ROLES
+  INITIAL_FOLDERS,
+  INITIAL_ROOM_NOTES,
+  CURRENT_USER_ID,
+  ARCHITECT_ID
 } from '../data/mockData';
 
 const AppContext = createContext(null);
 
+// Roles en la URL: ?rol=usuario|arquitecto|entidad&edificio=b2 (lo usa el QR)
+const ROLE_FROM_PARAM = { usuario: 'STUDENT', arquitecto: 'ARCHITECT', entidad: 'ENTITY' };
+const PARAM_FROM_ROLE = { STUDENT: 'usuario', ARCHITECT: 'arquitecto', ENTITY: 'entidad' };
+
+const readUrl = () => {
+  const p = new URLSearchParams(window.location.search);
+  const role = ROLE_FROM_PARAM[p.get('rol')] || 'STUDENT';
+  const building = p.get('edificio');
+  return { role, building: INITIAL_BUILDINGS.some((b) => b.id === building) ? building : null };
+};
+
+export const buildingUrl = (buildingId) =>
+  `${window.location.origin}/?rol=usuario&edificio=${encodeURIComponent(buildingId)}`;
+
+export const emptyRoomNotes = () => ({
+  walls: '', floor: '', ceiling: '', sockets: '', circuit: '', hvac: '', plumbing: '', notes: '', points: [], updatedAt: null
+});
+
+const today = () => new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
 export const AppProvider = ({ children }) => {
-  const [currentRole, setCurrentRole] = useState('ARCHITECT');
-  const [activeBuildingId, setActiveBuildingId] = useState('b1');
-  const [activeLevel, setActiveLevel] = useState('P2');
-  const [viewMode, setViewMode] = useState('3D'); // '3D' | 'Planta' | 'Sección'
+  const initial = useMemo(readUrl, []);
+  const [currentRole, setCurrentRole] = useState(initial.role);
+  const [studentBuildingId, setStudentBuildingId] = useState(initial.building || 'b2');
+  const [architectBuildingId, setArchitectBuildingId] = useState('b2');
 
-  // Disciplinas BIM
-  const [disciplines, setDisciplines] = useState({
-    arq: true,
-    est: false,
-    ins: false,
-    inc: true
-  });
-
-  const toggleDiscipline = (disc) => {
-    setDisciplines((prev) => ({ ...prev, [disc]: !prev[disc] }));
-  };
-
-  // Datos reactivos en memoria
+  const [folders, setFolders] = useState(INITIAL_FOLDERS);
   const [buildings, setBuildings] = useState(INITIAL_BUILDINGS);
-  const [architects, setArchitects] = useState(INITIAL_ARCHITECTS);
+  const [architects] = useState(INITIAL_ARCHITECTS);
   const [incidents, setIncidents] = useState(INITIAL_INCIDENTS);
-
-  // Incidencia seleccionada (por defecto la 2: Puerta cortafuegos)
-  const [selectedIncidentId, setSelectedIncidentId] = useState('2');
-
-  // Modales
-  const [isNewIncidentModalOpen, setIsNewIncidentModalOpen] = useState(false);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
-  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-  const [buildingToAssign, setBuildingToAssign] = useState(null);
-  const [isNewBuildingModalOpen, setIsNewBuildingModalOpen] = useState(false);
-
-  // Toasts
+  const [roomNotes, setRoomNotes] = useState(INITIAL_ROOM_NOTES);
   const [toasts, setToasts] = useState([]);
-  const addToast = (message, type = 'info') => {
-    const id = Date.now() + Math.random().toString(36).substring(2, 6);
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  };
-  const removeToast = (id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
 
-  const activeBuilding = buildings.find((b) => b.id === activeBuildingId) || buildings[0];
-  const selectedIncident = incidents.find((i) => String(i.id) === String(selectedIncidentId)) || incidents[0];
+  // Mantener la URL sincronizada con el rol (enlace compartible)
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    p.set('rol', PARAM_FROM_ROLE[currentRole]);
+    if (currentRole === 'STUDENT') p.set('edificio', studentBuildingId);
+    else p.delete('edificio');
+    window.history.replaceState(null, '', `${window.location.pathname}?${p.toString()}`);
+  }, [currentRole, studentBuildingId]);
 
-  const handleSelectIncident = (incOrId) => {
-    const id = typeof incOrId === 'object' ? String(incOrId.id) : String(incOrId);
-    setSelectedIncidentId(id);
-  };
+  const addToast = useCallback((message, tone = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, tone }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3800);
+  }, []);
 
+  const architectName = (id) => architects.find((a) => a.id === id)?.name || 'Sin asignar';
+  const buildingById = (id) => buildings.find((b) => b.id === id) || null;
+
+  // ---------------- Incidencias ----------------
   const addIncident = (data) => {
-    const nextNum = incidents.length + 1;
-    const newInc = {
-      id: String(nextNum),
-      num: nextNum,
-      codeNumber: `#${String(nextNum).padStart(3, '0')}`,
-      buildingId: activeBuildingId,
-      buildingName: activeBuilding.name,
+    const num = incidents.reduce((m, i) => Math.max(m, i.num), 0) + 1;
+    const created = {
+      id: String(num),
+      num,
+      code: `#${String(num).padStart(3, '0')}`,
+      buildingId: data.buildingId,
+      roomId: data.roomId || null,
       title: data.title,
-      severity: data.severity || 'media',
-      severityLabel: data.severity === 'critica' ? 'Crítica' : data.severity === 'alta' ? 'Alta' : data.severity === 'media' ? 'Media' : 'Baja',
-      bars: data.severity === 'critica' ? 4 : data.severity === 'alta' ? 3 : data.severity === 'media' ? 2 : 1,
-      location: data.location || `${activeLevel} · Espacio común`,
-      floorCode: activeLevel,
-      ifcClass: data.ifcClass || 'IfcBuildingElementProxy',
-      element: data.element || 'Elemento registrado en 3D',
-      globalId: `${Math.random().toString(36).substring(2, 10).toUpperCase()}$${Math.random().toString(36).substring(2, 8)}`,
-      modelMaterial: 'Material asignado en obra',
-      level: `${activeLevel}`,
-      lastInspection: 'Hoy',
-      status: 'Abierta',
-      priority: data.severity === 'critica' || data.severity === 'alta' ? 'Alta' : data.severity === 'media' ? 'Media' : 'Baja',
-      reporter: currentRole === 'STUDENT' ? 'Javier Pérez (Estudiante UA)' : 'Elena Gómez (Arquitecta)',
-      date: 'Hoy',
-      description: data.description || 'Incidencia insertada en el modelo BIM.',
-      technicalNotes: 'Pendiente de diagnóstico.',
-      estimatedCost: 0,
+      description: data.description,
+      category: data.category,
+      userPriority: data.userPriority,
+      status: 'abierta',
+      worldPos: data.worldPos,
+      photo: data.photo || null,
+      reporterId: CURRENT_USER_ID,
+      reporter: 'Javier Pérez',
+      date: today(),
       affectedCount: 1,
       hasAffectedMe: true,
-      hotspotPos: { top: `${40 + Math.random() * 25}%`, left: `${45 + Math.random() * 25}%` }
+      technicalNotes: '',
+      estimatedCost: 0,
+      replies: []
     };
-
-    setIncidents((prev) => [newInc, ...prev]);
-    setSelectedIncidentId(newInc.id);
-    setIsNewIncidentModalOpen(false);
-
-    // Actualizar contadores del edificio
-    setBuildings((prev) =>
-      prev.map((b) => (b.id === activeBuildingId ? { ...b, openIncidents: b.openIncidents + 1 } : b))
-    );
-
-    addToast(`Incidencia ${newInc.codeNumber} registrada en ${newInc.location}.`, 'success');
+    setIncidents((prev) => [created, ...prev]);
+    return created;
   };
 
-  const updateIncident = (id, updates) => {
+  const updateIncident = (id, patch) =>
+    setIncidents((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+
+  const toggleAffected = (id) => {
+    let nowOn = false;
     setIncidents((prev) =>
-      prev.map((inc) => {
-        if (String(inc.id) === String(id)) {
-          return { ...inc, ...updates };
-        }
-        return inc;
+      prev.map((i) => {
+        if (i.id !== id) return i;
+        nowOn = !i.hasAffectedMe;
+        return { ...i, hasAffectedMe: nowOn, affectedCount: Math.max(1, i.affectedCount + (nowOn ? 1 : -1)) };
       })
     );
-    addToast(`Incidencia actualizada.`, 'info');
+    return nowOn;
   };
 
-  const deleteIncident = (id) => {
-    setIncidents((prev) => prev.filter((i) => String(i.id) !== String(id)));
-    addToast(`Incidencia eliminada.`, 'info');
+  const setSolved = (id, solved) => {
+    updateIncident(id, { status: solved ? 'resuelta' : 'en_proceso' });
+    addToast(solved ? 'Incidencia marcada como solucionada.' : 'Incidencia reabierta.', solved ? 'success' : 'info');
   };
 
-  const toggleAffectedMe = (id) => {
-    setIncidents((prev) =>
-      prev.map((inc) => {
-        if (String(inc.id) === String(id)) {
-          const nextHas = !inc.hasAffectedMe;
-          const nextCount = nextHas ? inc.affectedCount + 1 : Math.max(1, inc.affectedCount - 1);
-          return {
-            ...inc,
-            hasAffectedMe: nextHas,
-            affectedCount: nextCount
-          };
-        }
-        return inc;
-      })
-    );
-    addToast(`Confirmación de incidencia actualizada (+1).`, 'info');
+  // ---------------- Notas técnicas por estancia ----------------
+  const notesFor = (buildingId, roomId) => roomNotes[`${buildingId}:${roomId}`] || null;
+
+  const updateRoomNotes = (buildingId, roomId, patch) => {
+    const key = `${buildingId}:${roomId}`;
+    setRoomNotes((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || emptyRoomNotes()), ...patch, updatedAt: today() }
+    }));
   };
 
-  const assignArchitect = (buildingId, archId) => {
-    const arch = architects.find((a) => a.id === archId);
-    if (!arch) return;
-    setBuildings((prev) =>
-      prev.map((b) =>
-        b.id === buildingId ? { ...b, architectId: arch.id, architectName: arch.name } : b
-      )
-    );
-    setIsAssignModalOpen(false);
-    setBuildingToAssign(null);
-    addToast(`${arch.name} asignado/a como responsable del inmueble.`, 'success');
+  // ---------------- Entidad: carpetas y edificios ----------------
+  const addFolder = (name) => {
+    const folder = { id: `f${Date.now()}`, name: name.trim(), createdAt: today() };
+    setFolders((prev) => [...prev, folder]);
+    addToast(`Carpeta "${folder.name}" creada.`, 'success');
+    return folder;
   };
 
   const addBuilding = (data) => {
-    const newB = {
-      id: `b${buildings.length + 1}`,
-      name: data.name,
-      code: data.code || `00${buildings.length + 1}·UA`,
-      campus: data.campus || 'Campus de San Vicente del Raspeig',
-      year: data.year || '2026',
-      floorsText: data.floorsText || 'PB + 2',
-      floors: parseInt(data.floors, 10) || 3,
-      architectId: data.architectId || architects[0].id,
-      architectName: architects.find((a) => a.id === data.architectId)?.name || architects[0].name,
-      architectRole: 'Técnico Colegiado',
+    const building = {
+      id: `b${Date.now()}`,
+      folderId: data.folderId,
+      code: data.code || String(Math.floor(Math.random() * 9000) + 1000),
+      name: data.name.trim(),
+      use: data.use || 'Docente',
+      architectId: data.architectId || null,
+      floors: data.floors || 'PB',
+      area: Number(data.area) || 0,
+      year: data.year || new Date().getFullYear(),
       status: 'Operativo',
-      use: data.use || 'Docente / Administrativo',
-      cee: 'B',
-      modelStatus: 'Sincronizado IFC4',
-      modelVersion: `IFC4-v1`,
-      modelSize: '24.100 elementos',
-      lastUpdated: 'Recién creado',
-      openIncidents: 0,
-      resolvedIncidents: 0,
-      totalArea: `${data.totalArea || '8.500'} m²`
+      model: data.modelName ? 'Pendiente de procesar' : 'Sin modelo',
+      modelUpdated: today()
     };
-    setBuildings((prev) => [newB, ...prev]);
-    setIsNewBuildingModalOpen(false);
-    addToast(`Edificio ${newB.name} incorporado a la cartera.`, 'success');
+    setBuildings((prev) => [...prev, building]);
+    addToast(`Edificio "${building.name}" dado de alta.`, 'success');
+    return building;
   };
 
-  const resetDemoData = () => {
+  const assignArchitect = (buildingId, architectId) => {
+    setBuildings((prev) => prev.map((b) => (b.id === buildingId ? { ...b, architectId } : b)));
+    addToast(`${architectName(architectId)} asignado/a como responsable.`, 'success');
+  };
+
+  const resetDemo = () => {
+    setFolders(INITIAL_FOLDERS);
     setBuildings(INITIAL_BUILDINGS);
-    setArchitects(INITIAL_ARCHITECTS);
     setIncidents(INITIAL_INCIDENTS);
-    setActiveBuildingId('b1');
-    setActiveLevel('P2');
-    setSelectedIncidentId('2');
-    setViewMode('3D');
-    addToast('Datos restablecidos al estado inicial del mockup.', 'info');
+    setRoomNotes(INITIAL_ROOM_NOTES);
+    addToast('Datos de demo restablecidos.', 'info');
   };
 
-  return (
-    <AppContext.Provider
-      value={{
-        currentRole,
-        setCurrentRole,
-        activeBuildingId,
-        setActiveBuildingId,
-        activeBuilding,
-        activeLevel,
-        setActiveLevel,
-        viewMode,
-        setViewMode,
-        disciplines,
-        toggleDiscipline,
-        buildings,
-        architects,
-        incidents,
-        selectedIncidentId,
-        selectedIncident,
-        handleSelectIncident,
-        isNewIncidentModalOpen,
-        setIsNewIncidentModalOpen,
-        isDetailsModalOpen,
-        setIsDetailsModalOpen,
-        isAssignModalOpen,
-        setIsAssignModalOpen,
-        buildingToAssign,
-        setBuildingToAssign,
-        isNewBuildingModalOpen,
-        setIsNewBuildingModalOpen,
-        toasts,
-        addToast,
-        removeToast,
-        addIncident,
-        updateIncident,
-        deleteIncident,
-        toggleAffectedMe,
-        assignArchitect,
-        addBuilding,
-        resetDemoData
-      }}
-    >
-      {children}
-    </AppContext.Provider>
-  );
+  const value = {
+    currentRole, setCurrentRole,
+    studentBuildingId, setStudentBuildingId,
+    architectBuildingId, setArchitectBuildingId,
+    architectId: ARCHITECT_ID,
+    currentUserId: CURRENT_USER_ID,
+    folders, buildings, architects, incidents, roomNotes,
+    buildingById, architectName,
+    addIncident, updateIncident, toggleAffected, setSolved,
+    notesFor, updateRoomNotes,
+    addFolder, addBuilding, assignArchitect,
+    toasts, addToast, resetDemo
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
 
 export const useApp = () => {
-  const context = useContext(AppContext);
-  if (!context) throw new Error('useApp must be used within an AppProvider');
-  return context;
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp debe usarse dentro de AppProvider');
+  return ctx;
 };

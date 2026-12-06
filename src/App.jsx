@@ -1,66 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { DemoBar } from './components/DemoBar';
-import { Topbar } from './components/Topbar';
-import { Sidebar } from './components/Sidebar';
-import { ToastContainer } from './components/Toast';
-import { NewIncidentModal } from './components/NewIncidentModal';
-import { IncidentDetailsModal } from './components/IncidentDetailsModal';
-import { AssignArchitectModal } from './components/AssignArchitectModal';
-import { NewBuildingModal } from './components/NewBuildingModal';
-
+import { LogoIntro } from './components/Logo';
+import { DemoSwitch, ToastStack } from './components/ui';
+import { loadModel } from './lib/modelCache';
 import { EntityDashboard } from './views/EntityDashboard';
 import { ArchitectViewer } from './views/ArchitectViewer';
 import { StudentPortal } from './views/StudentPortal';
 
 const AppContent = () => {
   const { currentRole } = useApp();
-  const [activeTab, setActiveTab] = useState('edificios');
+  const [introDone, setIntroDone] = useState(false);
+  const needsModel = currentRole !== 'ENTITY';
 
+  // El modelo empieza a descargarse durante la intro
   useEffect(() => {
-    if (currentRole === 'ENTITY') {
-      setActiveTab('entity-buildings');
-    } else if (currentRole === 'ARCHITECT') {
-      setActiveTab('edificios');
-    } else if (currentRole === 'STUDENT') {
-      setActiveTab('student-3d');
-    }
-  }, [currentRole]);
+    if (needsModel) loadModel().catch(() => {});
+  }, [needsModel]);
 
   return (
     <>
-      {/* 1. BARRA SUPERIOR DE DEMOSTRACIÓN (MINIMALISTA, SOLO TEXTO) */}
-      <DemoBar />
+      {currentRole === 'ENTITY' && <EntityDashboard />}
+      {currentRole === 'ARCHITECT' && <ArchitectViewer />}
+      {currentRole === 'STUDENT' && <StudentPortal />}
 
-      {/* 2. APLICACIÓN PRINCIPAL CON TOPBAR, SIDEBAR Y MAIN WORKBENCH */}
-      <div className="app-shell-with-demo">
-        <Topbar />
-
-        <div className="app-body">
-          <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-
-          {currentRole === 'ENTITY' && (
-            <EntityDashboard activeTab={activeTab} setActiveTab={setActiveTab} />
-          )}
-
-          {currentRole === 'ARCHITECT' && (
-            <ArchitectViewer activeTab={activeTab} setActiveTab={setActiveTab} />
-          )}
-
-          {currentRole === 'STUDENT' && (
-            <StudentPortal activeTab={activeTab} setActiveTab={setActiveTab} />
-          )}
-        </div>
-      </div>
-
-      {/* MODALES TÉCNICOS ARQUITECTÓNICOS */}
-      <NewIncidentModal />
-      <IncidentDetailsModal />
-      <AssignArchitectModal />
-      <NewBuildingModal />
-
-      {/* FEEDBACK VISUAL TOAST */}
-      <ToastContainer />
+      <DemoSwitch />
+      <ToastStack />
+      {!introDone && <LogoIntro waitForModel={needsModel} onDone={() => setIntroDone(true)} />}
     </>
   );
 };

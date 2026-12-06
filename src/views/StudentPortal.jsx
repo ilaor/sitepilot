@@ -1,519 +1,581 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Zap, Lightbulb, Thermometer, Droplets, DoorOpen, Armchair, SprayCan, CircleHelp,
+  ListChecks, ChevronRight, ArrowLeft, ImagePlus, Check, Crosshair, Users, MapPin
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
+import { LogoTab } from '../components/Logo';
+import { Sheet, ProfileMenu, PriorityTag, StatusTag } from '../components/ui';
+import { ROOMS, roomById } from '../data/rooms';
+import { CATEGORIES, PRIORITIES, STATUS, categoryLabel } from '../data/mockData';
 
-export const StudentPortal = () => {
-  const {
-    activeBuilding,
-    incidents,
-    addIncident,
-    addToast
-  } = useApp();
+const CATEGORY_ICONS = {
+  electricidad: Zap,
+  iluminacion: Lightbulb,
+  climatizacion: Thermometer,
+  fontaneria: Droplets,
+  carpinteria: DoorOpen,
+  mobiliario: Armchair,
+  limpieza: SprayCan,
+  otros: CircleHelp
+};
 
-  // Modal / Drawer de Mis Incidencias
-  const [isMyIncidentsOpen, setIsMyIncidentsOpen] = useState(false);
+const fmtCoord = (p) => `X ${p.x.toFixed(1)} · Z ${p.z.toFixed(1)}`;
 
-  // Popover / Sheet para registrar incidencia en el punto marcado
-  const [markedPoint, setMarkedPoint] = useState(null); // { worldPos, screenPos }
+// Mini plano de situación (SVG) con las estancias y el punto marcado
+export const MiniMap = ({ point, roomId }) => (
+  <div className="minimap">
+    <svg viewBox="-77 -29 154 58" preserveAspectRatio="xMidYMid meet" aria-label="Situación en planta">
+      <rect x="-75.5" y="-28" width="151" height="56" fill="none" stroke="#0F172A" strokeWidth="0.5" />
+      {ROOMS.map((r) => {
+        const [x0, z0, x1, z1] = r.rect;
+        const active = r.id === roomId;
+        return (
+          <rect
+            key={r.id}
+            x={Math.min(x0, x1)}
+            y={Math.min(z0, z1)}
+            width={Math.abs(x1 - x0)}
+            height={Math.abs(z1 - z0)}
+            fill={active ? 'rgba(37,99,235,0.22)' : 'none'}
+            stroke={active ? '#2563EB' : 'rgba(37,99,235,0.45)'}
+            strokeWidth={active ? 0.6 : 0.3}
+          />
+        );
+      })}
+      {point && (
+        <g transform={`translate(${point.x} ${point.z})`}>
+          <line x1="-5" y1="0" x2="5" y2="0" stroke="#2563EB" strokeWidth="0.4" />
+          <line x1="0" y1="-5" x2="0" y2="5" stroke="#2563EB" strokeWidth="0.4" />
+          <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="#2563EB" />
+        </g>
+      )}
+    </svg>
+  </div>
+);
+
+// --------------------------------------------------------------------------
+// Alta de incidencia
+// --------------------------------------------------------------------------
+const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine }) => {
+  const { addIncident, toggleAffected, addToast } = useApp();
+  const [category, setCategory] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [photoPreview, setPhotoPreview] = useState(null);
+  const [priority, setPriority] = useState('media');
+  const [photo, setPhoto] = useState(null);
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState(null);
+  const room = point.room;
 
-  // Cámara
-  const fileInputRef = useRef(null);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const videoRef = useRef(null);
-  const mediaStreamRef = useRef(null);
+  const valid = category && title.trim().length >= 3;
 
-  const myReports = incidents.filter(
-    (i) => i.reporter.includes('Javier')
-  );
-
-  // Clic en el modelo 3D para marcar un punto
-  const handleCanvasClick = ({ worldPos, screenPos }) => {
-    setTitle('');
-    setDescription('');
-    setPhotoPreview(null);
-    setMarkedPoint({ worldPos, screenPos });
+  const handlePhoto = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setPhoto({ name: file.name, url: reader.result });
+    reader.readAsDataURL(file);
   };
 
-  // Activar cámara del dispositivo
-  const handleTriggerCamera = () => {
-    // Si estamos en móvil o el usuario prefiere input nativo:
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
+  const submit = (e) => {
+    e && e.preventDefault();
+    setTouched(true);
+    if (!valid || submitting) return;
+    setSubmitting(true);
+    // Simulación de envío al backend
+    setTimeout(() => {
+      const inc = addIncident({
+        buildingId: building.id,
+        roomId: room ? room.id : null,
+        title: title.trim(),
+        description: description.trim(),
+        category,
+        userPriority: priority,
+        worldPos: point.worldPos,
+        photo: photo ? photo.url : null
+      });
+      setCreated(inc);
+      setSubmitting(false);
+      onSubmitted(inc);
+    }, 700);
   };
 
-  // Captura mediante input de archivo / cámara nativa
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoPreview(reader.result);
-        addToast('Foto capturada con la cámara.', 'success');
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  // Iniciar webcam en vivo en navegador si se solicita
-  const startLiveWebcam = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      mediaStreamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
-      setIsCameraActive(true);
-    } catch (err) {
-      console.warn('Cámara web no disponible, usando selector nativo:', err);
-      if (fileInputRef.current) fileInputRef.current.click();
-    }
-  };
-
-  const captureLiveWebcam = () => {
-    if (!videoRef.current) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = videoRef.current.videoWidth || 640;
-    canvas.height = videoRef.current.videoHeight || 480;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg');
-    setPhotoPreview(dataUrl);
-
-    // Detener stream
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-    }
-    setIsCameraActive(false);
-    addToast('Foto capturada.', 'success');
-  };
-
-  const closeLiveWebcam = () => {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-    }
-    setIsCameraActive(false);
-  };
-
-  // Enviar reporte
-  const handleSubmitReport = (e) => {
-    e.preventDefault();
-    if (!title.trim() || !markedPoint) return;
-
-    addIncident({
-      title: title.trim(),
-      description: description.trim() || 'Incidencia notificada por alumno en el modelo 3D.',
-      worldPos: markedPoint.worldPos,
-      location: `Punto 3D (${markedPoint.worldPos.x}, ${markedPoint.worldPos.y})`,
-      photo: photoPreview
-    });
-
-    setMarkedPoint(null);
-    setPhotoPreview(null);
-    addToast('Incidencia enviada al equipo de mantenimiento.', 'success');
-  };
+  if (created) {
+    return (
+      <Sheet index="03" kicker="Confirmación" title="Incidencia enviada" onClose={onClose} size="sheet-sm">
+        <div className="success">
+          <div className="success-mark" aria-hidden="true">
+            <Check size={36} strokeWidth={2.25} />
+          </div>
+          <h3>Registrada correctamente</h3>
+          <div className="success-code">
+            <span>{created.code}</span>
+            <span>{room ? room.name : 'Planta baja'}</span>
+          </div>
+          <p className="muted">
+            El equipo técnico de {building.name} ya la ve sobre el modelo 3D. Te avisaremos cuando cambie de estado.
+          </p>
+          <div className="success-actions">
+            <button type="button" className="btn" onClick={onShowMine}>
+              <ListChecks size={16} strokeWidth={1.75} /> Ver mis incidencias
+            </button>
+            <button type="button" className="btn btn-primary" onClick={onClose}>
+              Volver al modelo
+            </button>
+          </div>
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
-    <main
-      className="main-content"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        width: '100%',
-        position: 'relative',
-        background: '#f8fafc'
-      }}
+    <Sheet
+      index="02"
+      kicker="Nueva incidencia"
+      title={room ? `Incidencia en ${room.name}` : 'Nueva incidencia'}
+      onClose={onClose}
+      size="sheet-tall"
+      footer={
+        <>
+          <span className="foot-meta label">{fmtCoord(point.worldPos)}</span>
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="submit" form="report-form" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Enviando…' : 'Enviar incidencia'}
+          </button>
+        </>
+      }
     >
-      {/* 1. CABECERA ALUMNO ULTRA-MINIMALISTA */}
-      <section
-        className="building-header"
-        style={{
-          padding: '8px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexShrink: 0
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--color-text-main)' }}>
-            {activeBuilding.name}
-          </span>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }} className="hidden sm:inline">
-            · Toca cualquier zona del 3D para reportar una avería
-          </span>
-        </div>
-
-        {/* Botón Arriba a la derecha: "Mis incidencias" */}
-        <button
-          onClick={() => setIsMyIncidentsOpen(true)}
-          style={{
-            padding: '5px 12px',
-            borderRadius: '4px',
-            fontSize: '11.5px',
-            fontWeight: 600,
-            color: 'var(--blue-primary)',
-            background: 'var(--blue-primary-light)',
-            border: '1px solid var(--blue-primary-border)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px'
-          }}
-        >
-          <span>Mis incidencias</span>
-          <span
-            style={{
-              background: 'var(--blue-primary)',
-              color: '#ffffff',
-              fontSize: '10px',
-              padding: '1px 5px',
-              borderRadius: '10px',
-              fontWeight: 700
-            }}
-          >
-            {myReports.length}
-          </span>
-        </button>
-      </section>
-
-      {/* 2. MODELO 3D COMO PARTE PRINCIPAL */}
-      <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
-        <ThreeBimViewer
-          incidents={incidents.filter((i) => i.buildingId === activeBuilding.id)}
-          onCanvasClick={handleCanvasClick}
-        />
-
-        {/* Input nativo de cámara móvil oculto */}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          ref={fileInputRef}
-          style={{ display: 'none' }}
-          onChange={handleFileChange}
-        />
-
-        {/* 3. VENTANA FLOTANTE / BOTTOM-SHEET PARA AÑADIR INCIDENCIA EN EL PUNTO MARCADO */}
-        {markedPoint && (
-          <div
-            style={{
-              position: 'absolute',
-              left: window.innerWidth < 640 ? '12px' : `${Math.min(window.innerWidth - 320, Math.max(16, markedPoint.screenPos.x - 140))}px`,
-              right: window.innerWidth < 640 ? '12px' : 'auto',
-              bottom: window.innerWidth < 640 ? '12px' : 'auto',
-              top: window.innerWidth < 640 ? 'auto' : `${Math.max(16, markedPoint.screenPos.y - 250)}px`,
-              width: window.innerWidth < 640 ? 'auto' : '300px',
-              background: '#ffffff',
-              border: '1px solid var(--blue-primary)',
-              borderRadius: '8px',
-              boxShadow: '0 12px 30px -5px rgba(29, 78, 216, 0.3)',
-              zIndex: 350,
-              padding: '14px',
-              fontFamily: 'var(--font-family)',
-              animation: 'fadeIn 0.15s ease-out'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Flecha apuntadora (en escritorio) */}
-            {window.innerWidth >= 640 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: '-6px',
-                  left: '50%',
-                  transform: 'translateX(-50%) rotate(45deg)',
-                  width: '12px',
-                  height: '12px',
-                  background: '#ffffff',
-                  borderRight: '1px solid var(--blue-primary)',
-                  borderBottom: '1px solid var(--blue-primary)'
-                }}
-              />
-            )}
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-main)' }}>
-                📍 Notificar avería aquí
-              </span>
-              <button
-                onClick={() => setMarkedPoint(null)}
-                style={{ fontSize: '13px', color: 'var(--color-text-muted)', cursor: 'pointer' }}
-              >
-                ✕
-              </button>
+      <div className="report-grid">
+        <form id="report-form" className="report-main" onSubmit={submit} noValidate>
+          <section className="sheet-section">
+            <h3 className="section-title"><span className="label">01</span>¿Qué ocurre?</h3>
+            <div className="choice-grid" role="radiogroup" aria-label="Categoría">
+              {CATEGORIES.map((c) => {
+                const Icon = CATEGORY_ICONS[c.id];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={category === c.id}
+                    className={`choice ${category === c.id ? 'is-active' : ''}`}
+                    onClick={() => setCategory(c.id)}
+                  >
+                    <Icon size={20} strokeWidth={1.5} />
+                    {c.label}
+                  </button>
+                );
+              })}
             </div>
+            {touched && !category && <p className="label" style={{ color: 'var(--red)', marginTop: 8 }}>Elige una categoría</p>}
+          </section>
 
-            <form onSubmit={handleSubmitReport} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <section className="sheet-section">
+            <h3 className="section-title"><span className="label">02</span>Descripción</h3>
+            <div className="field">
+              <label className="label" htmlFor="rep-title">Título</label>
               <input
-                type="text"
-                placeholder="¿Qué problema hay? (ej. Luz fundida)"
-                required
+                id="rep-title"
+                className="input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                style={{
-                  fontSize: '12px',
-                  padding: '6px 8px',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '4px',
-                  outline: 'none',
-                  width: '100%'
-                }}
+                placeholder="Ej. Enchufe de la mesa 4 sin corriente"
+                maxLength={90}
               />
-
+              {touched && title.trim().length < 3 && <span className="label" style={{ color: 'var(--red)' }}>Escribe un título breve</span>}
+            </div>
+            <div className="field" style={{ marginTop: 14 }}>
+              <label className="label" htmlFor="rep-desc">Detalles (opcional)</label>
               <textarea
-                rows={2}
-                placeholder="Descripción adicional..."
+                id="rep-desc"
+                className="textarea"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                style={{
-                  fontSize: '11.5px',
-                  padding: '6px 8px',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '4px',
-                  outline: 'none',
-                  width: '100%',
-                  resize: 'none'
-                }}
+                placeholder="Desde cuándo pasa, a qué afecta, cualquier dato útil para el técnico."
+                maxLength={600}
               />
+            </div>
+          </section>
 
-              {/* Botón para abrir la cámara */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <section className="sheet-section">
+            <h3 className="section-title"><span className="label">03</span>¿Cuánto te afecta?</h3>
+            <div className="prio-picker" role="radiogroup" aria-label="Prioridad">
+              {['baja', 'media', 'alta'].map((p) => (
                 <button
+                  key={p}
                   type="button"
-                  onClick={handleTriggerCamera}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    padding: '6px 10px',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
-                    color: 'var(--color-text-main)',
-                    background: 'var(--color-bg-surface)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: '4px',
-                    cursor: 'pointer'
-                  }}
+                  role="radio"
+                  aria-checked={priority === p}
+                  className={priority === p ? 'is-active' : ''}
+                  onClick={() => setPriority(p)}
                 >
-                  <span>📷</span>
-                  <span>Hacer foto con cámara</span>
+                  <span className="dot" style={{ '--c': PRIORITIES[p].color }} />
+                  {PRIORITIES[p].label}
                 </button>
+              ))}
+            </div>
+          </section>
 
-                <button
-                  type="button"
-                  onClick={startLiveWebcam}
-                  title="Abrir visor de cámara"
-                  style={{
-                    padding: '6px 8px',
-                    fontSize: '11.5px',
-                    color: 'var(--blue-primary)',
-                    background: 'var(--blue-primary-light)',
-                    border: '1px solid var(--blue-primary-border)',
-                    borderRadius: '4px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Webcam
-                </button>
+          <section className="sheet-section">
+            <h3 className="section-title"><span className="label">04</span>Fotografía</h3>
+            <label className="photo-drop">
+              <input type="file" accept="image/*" capture="environment" onChange={handlePhoto} />
+              <span className="photo-thumb">
+                {photo ? <img src={photo.url} alt="" /> : <ImagePlus size={22} strokeWidth={1.5} color="#2563EB" />}
+              </span>
+              <span>
+                <strong style={{ display: 'block', fontSize: 13 }}>{photo ? photo.name : 'Añadir foto'}</strong>
+                <span className="muted" style={{ fontSize: 12 }}>{photo ? 'Pulsa para cambiarla' : 'Desde la cámara o la galería'}</span>
+              </span>
+            </label>
+          </section>
+        </form>
+
+        <aside className="report-aside">
+          <div className="loc-card">
+            <span className="label">01 / Ubicación detectada</span>
+            <dl>
+              <dt>Edificio</dt>
+              <dd>{building.name}</dd>
+              <dt>Planta</dt>
+              <dd>Planta baja</dd>
+              <dt>Estancia</dt>
+              <dd>{room ? `${room.name} · ${room.code}` : 'Zona común'}</dd>
+              <dt>Punto</dt>
+              <dd className="mono" style={{ fontWeight: 500 }}>{fmtCoord(point.worldPos)}</dd>
+            </dl>
+            <MiniMap point={point.worldPos} roomId={room && room.id} />
+          </div>
+
+          <div className="nearby">
+            <span className="label">Ya reportadas aquí</span>
+            {nearby.length === 0 ? (
+              <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>No hay incidencias abiertas en esta estancia.</p>
+            ) : (
+              <div style={{ marginTop: 10 }}>
+                {nearby.map((n) => (
+                  <div key={n.id} className="nearby-item">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <span className="mono label">{n.code}</span>
+                      <PriorityTag value={n.userPriority} />
+                    </div>
+                    <strong>{n.title}</strong>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${n.hasAffectedMe ? 'btn-ink' : ''}`}
+                      onClick={() => {
+                        const on = toggleAffected(n.id);
+                        addToast(on ? `Sumado a ${n.code}. No hace falta duplicarla.` : `Retirado tu +1 de ${n.code}.`, on ? 'success' : 'info');
+                      }}
+                    >
+                      <Users size={14} strokeWidth={1.75} />
+                      {n.hasAffectedMe ? 'Te afecta' : '+1 Me afecta también'} · {n.affectedCount}
+                    </button>
+                  </div>
+                ))}
               </div>
+            )}
+          </div>
+        </aside>
+      </div>
+    </Sheet>
+  );
+};
 
-              {/* Vista previa de foto */}
-              {photoPreview && (
-                <div style={{ position: 'relative', borderRadius: '4px', overflow: 'hidden', height: '80px', border: '1px solid var(--color-border)' }}>
-                  <img src={photoPreview} alt="Captura" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  <button
-                    type="button"
-                    onClick={() => setPhotoPreview(null)}
-                    style={{
-                      position: 'absolute',
-                      top: '4px',
-                      right: '4px',
-                      background: 'rgba(0,0,0,0.6)',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '50%',
-                      width: '18px',
-                      height: '18px',
-                      fontSize: '11px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
+// --------------------------------------------------------------------------
+// Ficha rápida al pulsar un pin existente
+// --------------------------------------------------------------------------
+const IncidentQuickView = ({ incident, onClose }) => {
+  const { toggleAffected, addToast } = useApp();
+  const room = roomById(incident.roomId);
+  return (
+    <Sheet index={incident.code} kicker={categoryLabel(incident.category)} title={incident.title} onClose={onClose} size="sheet-sm"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>Cerrar</button>
+          <button
+            type="button"
+            className={`btn ${incident.hasAffectedMe ? 'btn-ink' : 'btn-primary'}`}
+            onClick={() => {
+              const on = toggleAffected(incident.id);
+              addToast(on ? `Sumado a ${incident.code}.` : `Retirado tu +1 de ${incident.code}.`, on ? 'success' : 'info');
+            }}
+          >
+            <Users size={16} strokeWidth={1.75} />
+            {incident.hasAffectedMe ? 'Te afecta' : '+1 Me afecta también'}
+          </button>
+        </>
+      }
+    >
+      <div className="sheet-section">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+          <StatusTag value={incident.status} />
+          <PriorityTag value={incident.userPriority} />
+          <span className="tag"><Users size={12} strokeWidth={2} /> {incident.affectedCount} afectados</span>
+        </div>
+        {incident.description && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{incident.description}</p>}
+        <dl className="kv" style={{ marginTop: 16 }}>
+          <dt>Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd>
+          <dt>Reportada</dt><dd>{incident.date}</dd>
+        </dl>
+      </div>
+    </Sheet>
+  );
+};
 
-              <button
-                type="submit"
-                className="btn-primary-blue"
-                style={{ width: '100%', padding: '7px 12px', fontSize: '12px', marginTop: '4px' }}
-              >
-                Enviar incidencia
-              </button>
-            </form>
+// --------------------------------------------------------------------------
+// Mis incidencias (lista grande + detalle)
+// --------------------------------------------------------------------------
+const STEPS = ['abierta', 'en_proceso', 'resuelta'];
+
+const MyIncidents = ({ onClose, onLocate, initialId = null }) => {
+  const { incidents, currentUserId, buildingById } = useApp();
+  const [tab, setTab] = useState('mine');
+  const [openId, setOpenId] = useState(initialId);
+  const mine = incidents.filter((i) => i.reporterId === currentUserId);
+  const affected = incidents.filter((i) => i.reporterId !== currentUserId && i.hasAffectedMe);
+  const list = tab === 'mine' ? mine : affected;
+  const current = incidents.find((i) => i.id === openId);
+
+  if (current) {
+    const room = roomById(current.roomId);
+    const building = buildingById(current.buildingId);
+    const stepIndex = STEPS.indexOf(current.status);
+    return (
+      <Sheet
+        index={current.code}
+        kicker="Mis incidencias"
+        title={current.title}
+        onClose={onClose}
+        size="sheet-tall"
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setOpenId(null)}>
+              <ArrowLeft size={16} strokeWidth={1.75} /> Volver a la lista
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => onLocate(current)}>
+              <Crosshair size={16} strokeWidth={1.75} /> Ver en el modelo
+            </button>
+          </>
+        }
+      >
+        <div className="sheet-section">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <StatusTag value={current.status} />
+            <PriorityTag value={current.userPriority} />
+            <span className="tag"><Users size={12} strokeWidth={2} /> {current.affectedCount} afectados</span>
+          </div>
+          {current.description && <p style={{ margin: '16px 0 0', fontSize: 14, lineHeight: 1.6, maxWidth: 720 }}>{current.description}</p>}
+        </div>
+        <div className="sheet-section" style={{ paddingTop: 0 }}>
+          <dl className="detail-grid">
+            <div><dt className="label">Categoría</dt><dd>{categoryLabel(current.category)}</dd></div>
+            <div><dt className="label">Edificio</dt><dd>{building ? building.name : '—'}</dd></div>
+            <div><dt className="label">Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd></div>
+            <div><dt className="label">Fecha</dt><dd>{current.date}</dd></div>
+            <div><dt className="label">Punto</dt><dd className="mono" style={{ fontWeight: 500 }}>{current.worldPos ? fmtCoord(current.worldPos) : '—'}</dd></div>
+            <div><dt className="label">Código</dt><dd className="mono">{current.code}</dd></div>
+          </dl>
+        </div>
+        {current.photo && (
+          <div className="sheet-section">
+            <span className="label">Fotografía</span>
+            <img src={current.photo} alt="Foto adjunta" style={{ display: 'block', marginTop: 10, maxWidth: '100%', maxHeight: 280, border: '1px solid var(--ink)' }} />
           </div>
         )}
+        <div className="sheet-section">
+          <h3 className="section-title"><span className="label">—</span>Seguimiento</h3>
+          <ol className="timeline">
+            {STEPS.map((st, i) => (
+              <li key={st} className={i <= stepIndex ? 'is-done' : ''}>
+                <span className="tl-dot" />
+                <div>
+                  <strong>{STATUS[st].label}</strong>
+                  <span className="label">{i === 0 ? current.date : i <= stepIndex ? 'Actualizado' : 'Pendiente'}</span>
+                  {i === 1 && current.replies.length > 0 && i <= stepIndex + 1 && current.replies.map((r, k) => (
+                    <div key={k} className="reply">
+                      <strong style={{ fontSize: 12 }}>{r.author} · {r.date}</strong>
+                      <div>{r.text}</div>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet index="—" kicker="Seguimiento" title="Mis incidencias" onClose={onClose} size="sheet-tall">
+      <div className="sheet-section" style={{ paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
+        <div className="seg seg-fill" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'is-active' : ''} onClick={() => setTab('mine')}>
+            Reportadas · {mine.length}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'affected'} className={tab === 'affected' ? 'is-active' : ''} onClick={() => setTab('affected')}>
+            Me afectan · {affected.length}
+          </button>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <div className="empty">
+          <MapPin size={24} strokeWidth={1.5} color="#2563EB" />
+          <strong>Nada por aquí todavía</strong>
+          <span className="muted">Pulsa sobre el modelo 3D para reportar una incidencia.</span>
+        </div>
+      ) : (
+        <ul className="inc-list">
+          {list.map((i) => (
+            <li key={i.id}>
+              <button type="button" className="inc-row" onClick={() => setOpenId(i.id)}>
+                <span className="inc-row-code">
+                  {i.code}
+                  <span className="hide-lg" />
+                </span>
+                <span style={{ minWidth: 0 }}>
+                  <span className="inc-row-title">{i.title}</span>
+                  <span className="inc-row-desc">{i.description || 'Sin descripción.'}</span>
+                </span>
+                <span className="inc-row-meta">
+                  <StatusTag value={i.status} />
+                  <span className="label">{i.date}</span>
+                </span>
+                <ChevronRight size={18} strokeWidth={1.5} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+};
+
+// --------------------------------------------------------------------------
+// Vista principal del usuario: solo el modelo 3D
+// --------------------------------------------------------------------------
+export const StudentPortal = () => {
+  const { incidents, studentBuildingId, buildingById, currentUserId } = useApp();
+  const building = buildingById(studentBuildingId) || buildingById('b2');
+  const viewer = useRef(null);
+  const [compactLogo, setCompactLogo] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [draft, setDraft] = useState(null); // { worldPos, room }
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [quickId, setQuickId] = useState(null);
+  const [mineOpen, setMineOpen] = useState(false);
+  const [mineInitial, setMineInitial] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+
+  const buildingIncidents = useMemo(
+    () => incidents.filter((i) => i.buildingId === building.id && i.status !== 'resuelta'),
+    [incidents, building.id]
+  );
+  const mineCount = incidents.filter((i) => i.reporterId === currentUserId && i.status !== 'resuelta').length;
+
+  const handleInteract = () => {
+    if (!hasInteracted) {
+      setHasInteracted(true);
+      setCompactLogo(true);
+    }
+  };
+
+  const handlePick = (pick) => {
+    if (sheetOpen) return;
+    setSelectedId(null);
+    setDraft(pick);
+    viewer.current && viewer.current.flyTo(pick.worldPos, { distance: 20, duration: 850 });
+    // Primero se ve el zoom sobre el punto y después se abre la ventana
+    setTimeout(() => setSheetOpen(true), 820);
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setDraft(null);
+  };
+
+  const nearby = draft
+    ? buildingIncidents.filter((i) => draft.room && i.roomId === draft.room.id)
+    : [];
+
+  const quick = incidents.find((i) => i.id === quickId);
+
+  return (
+    <div className="app">
+      <ThreeBimViewer
+        ref={viewer}
+        incidents={buildingIncidents}
+        selectedIncidentId={selectedId}
+        onSelectIncident={(inc) => {
+          setSelectedId(inc.id);
+          viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 24 });
+          setQuickId(inc.id);
+        }}
+        pinColor={(inc) => PRIORITIES[inc.userPriority].color}
+        pinLabel={(inc) => inc.num}
+        onPick={handlePick}
+        rooms={ROOMS}
+        tempMarker={draft ? draft.worldPos : null}
+        onInteract={handleInteract}
+      />
+
+      <LogoTab compact={compactLogo} onToggle={() => setCompactLogo((v) => !v)} />
+
+      <div className="hud-tr">
+        <button type="button" className="hud-btn" onClick={() => { setMineInitial(null); setMineOpen(true); }}>
+          <ListChecks size={18} strokeWidth={1.75} />
+          <span className="hud-btn-text">Mis incidencias</span>
+          <span className="count">{mineCount}</span>
+        </button>
+        <ProfileMenu role="STUDENT" />
       </div>
 
-      {/* 4. MODAL / VISOR EN VIVO DE CÁMARA */}
-      {isCameraActive && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.85)',
-            zIndex: 500,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px'
-          }}
-        >
-          <div style={{ maxWidth: '440px', width: '100%', background: '#ffffff', borderRadius: '8px', overflow: 'hidden' }}>
-            <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 700, fontSize: '12px' }}>Cámara del dispositivo</span>
-              <button onClick={closeLiveWebcam} style={{ fontSize: '13px', cursor: 'pointer' }}>✕</button>
-            </div>
-            <div style={{ background: '#000000', position: 'relative', height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <video ref={videoRef} autoPlay playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            </div>
-            <div style={{ padding: '12px', display: 'flex', justifyContent: 'center', gap: '10px', background: 'var(--color-bg-surface)' }}>
-              <button
-                type="button"
-                className="btn-primary-blue"
-                onClick={captureLiveWebcam}
-                style={{ padding: '8px 20px', fontSize: '12px', borderRadius: '20px' }}
-              >
-                Capturar foto 📸
-              </button>
-            </div>
-          </div>
+      <div className="hud-building">
+        <span className="label">Edificio {building.code}</span>
+        <strong>{building.name}</strong>
+      </div>
+
+      {!hasInteracted && !draft && (
+        <div className="hud-hint">
+          <span className="dot" />
+          Toca el punto exacto del modelo donde está el problema
         </div>
       )}
 
-      {/* 5. DRAWER / MODAL: "MIS INCIDENCIAS" (AL PULSAR EL BOTÓN ARRIBA A LA DERECHA) */}
-      {isMyIncidentsOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.45)',
-            backdropFilter: 'blur(3px)',
-            zIndex: 400,
-            display: 'flex',
-            justifyContent: 'flex-end'
+      {sheetOpen && draft && (
+        <ReportSheet
+          point={draft}
+          building={building}
+          nearby={nearby}
+          onClose={closeSheet}
+          onSubmitted={(inc) => setSelectedId(inc.id)}
+          onShowMine={() => {
+            closeSheet();
+            setMineInitial(null);
+            setMineOpen(true);
           }}
-          onClick={() => setIsMyIncidentsOpen(false)}
-        >
-          <div
-            style={{
-              width: '100%',
-              maxWidth: '460px',
-              height: '100%',
-              background: '#ffffff',
-              boxShadow: '-6px 0 25px rgba(0,0,0,0.2)',
-              display: 'flex',
-              flexDirection: 'column',
-              fontFamily: 'var(--font-family)',
-              animation: 'slideLeft 0.2s ease-out'
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Cabecera drawer */}
-            <div
-              style={{
-                padding: '14px 18px',
-                borderBottom: '1px solid var(--color-border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}
-            >
-              <div>
-                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: 'var(--color-text-main)' }}>
-                  Mis incidencias reportadas
-                </h3>
-                <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
-                  {myReports.length} avisos enviados
-                </span>
-              </div>
-              <button
-                onClick={() => setIsMyIncidentsOpen(false)}
-                style={{ fontSize: '14px', color: 'var(--color-text-muted)', cursor: 'pointer' }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Lista de incidencias reportadas */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
-              {myReports.length > 0 ? (
-                myReports.map((inc) => (
-                  <div
-                    key={inc.id}
-                    style={{
-                      padding: '12px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--color-border)',
-                      marginBottom: '10px',
-                      background: 'var(--color-bg-surface)'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span className="code-badge" style={{ fontSize: '10px' }}>
-                        {inc.codeNumber}
-                      </span>
-                      <span
-                        className={`status-badge ${inc.status === 'Resuelta' ? 'operativo' : 'mantenimiento'}`}
-                        style={{ fontSize: '10px' }}
-                      >
-                        {inc.status}
-                      </span>
-                    </div>
-
-                    <div style={{ fontWeight: 600, fontSize: '12.5px', color: 'var(--color-text-main)', marginBottom: '4px' }}>
-                      {inc.title}
-                    </div>
-
-                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '6px' }}>
-                      {inc.location} · {inc.date}
-                    </div>
-
-                    {inc.technicalNotes && (
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: 'var(--color-text-body)',
-                          background: '#ffffff',
-                          padding: '6px 8px',
-                          borderRadius: '4px',
-                          border: '1px solid var(--color-border)',
-                          fontStyle: 'italic'
-                        }}
-                      >
-                        Respuesta: "{inc.technicalNotes}"
-                      </div>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--color-text-muted)', fontSize: '12px' }}>
-                  No tienes incidencias registradas. Toca cualquier punto del modelo 3D para añadir una.
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        />
       )}
-    </main>
+
+      {quick && <IncidentQuickView incident={quick} onClose={() => setQuickId(null)} />}
+
+      {mineOpen && (
+        <MyIncidents
+          initialId={mineInitial}
+          onClose={() => setMineOpen(false)}
+          onLocate={(inc) => {
+            setMineOpen(false);
+            if (inc.buildingId === building.id && inc.worldPos) {
+              setSelectedId(inc.id);
+              setTimeout(() => viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 22 }), 60);
+            }
+          }}
+        />
+      )}
+    </div>
   );
 };
