@@ -41,6 +41,8 @@ export const POINT_TYPES = [
   { id: 'luminaria', glyph: 'L', label: 'Luminaria' },
   { id: 'clima', glyph: 'AC', label: 'Climatización' },
   { id: 'agua', glyph: 'LL', label: 'Llave de paso' },
+  { id: 'toma_agua', glyph: 'TA', label: 'Toma de agua' },
+  { id: 'desague', glyph: 'DS', label: 'Desagüe' },
   { id: 'datos', glyph: 'D', label: 'Toma de datos' }
 ];
 

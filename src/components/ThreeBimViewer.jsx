@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Plus, Minus, Scan } from 'lucide-react';
+import { Plus, Minus, Scan, RotateCcw, RotateCw } from 'lucide-react';
 import { loadModel } from '../lib/modelCache';
 import { Spinner } from './Logo';
 
@@ -47,6 +47,8 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const tooltipRef = useRef(null);
+  const compassRef = useRef(null);
+  const padDrag = useRef(null);
   const markerEls = useRef(new Map());
   const markersRef = useRef([]);
   const s = useRef({}).current; // estado imperativo de three.js
@@ -85,10 +87,15 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
 
+    // Navegación: arrastrar = desplazarse sobre el plano del suelo (como un mapa).
+    // Girar la cámara: botón derecho, dos dedos en móvil o la rueda de órbita.
     const controls3d = new OrbitControls(persp, canvas);
     controls3d.enableDamping = true;
     controls3d.dampingFactor = 0.08;
-    controls3d.screenSpacePanning = true;
+    controls3d.screenSpacePanning = false;
+    controls3d.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls3d.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    controls3d.panSpeed = 1.1;
     controls3d.maxPolarAngle = Math.PI / 2 - 0.05;
     controls3d.minDistance = 8;
     controls3d.maxDistance = 420;
@@ -247,6 +254,25 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       }
 
       s.controls.update();
+      // Mantener el punto de mira dentro del edificio (no perderse al desplazarse)
+      if (s.box) {
+        const c = s.controls === controls3d ? controls3d : controls2d;
+        const t = c.target;
+        const m = 12;
+        const cx = THREE.MathUtils.clamp(t.x, s.box.min.x - m, s.box.max.x + m);
+        const cz = THREE.MathUtils.clamp(t.z, s.box.min.z - m, s.box.max.z + m);
+        if (cx !== t.x || cz !== t.z) {
+          const dx = cx - t.x;
+          const dz = cz - t.z;
+          t.x = cx; t.z = cz;
+          s.camera.position.x += dx;
+          s.camera.position.z += dz;
+        }
+      }
+      if (compassRef.current && s.camera === persp) {
+        const az = controls3d.getAzimuthalAngle();
+        compassRef.current.style.transform = `rotate(${(az * 180) / Math.PI}deg)`;
+      }
       renderer.render(scene, s.camera);
 
       const w = container.clientWidth;
@@ -465,29 +491,82 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   };
 
   useImperativeHandle(ref, () => ({
-    flyTo(pos, { distance = 26, zoom = 3.2, duration = 900 } = {}) {
+    // offsetPx: desplaza el punto a la izquierda del centro (p. ej. si hay un panel abierto a la derecha)
+    flyTo(pos, { distance = 26, zoom = 3.2, duration = 900, offsetPx = 0 } = {}) {
       if (!s.persp || !pos) return;
       const target = new THREE.Vector3(pos.x, pos.y || 0, pos.z);
+      const w = containerRef.current ? containerRef.current.clientWidth || 1 : 1;
       if (s.camera === s.ortho) {
+        const shift = (offsetPx / w) * ((s.ortho.right - s.ortho.left) / zoom);
         s.tween = {
           mode: '2D', start: performance.now(), dur: duration,
-          fromPos: s.ortho.position.clone(), toPos: new THREE.Vector3(target.x, 300, target.z),
+          fromPos: s.ortho.position.clone(), toPos: new THREE.Vector3(target.x + shift, 300, target.z),
           fromZoom: s.ortho.zoom, toZoom: zoom
         };
         return;
       }
       const dir = s.persp.position.clone().sub(s.controls3d.target).normalize();
-      dir.y = Math.max(dir.y, 0.62);
+      dir.y = Math.max(dir.y, 0.9);
       dir.normalize();
+      const toTarget = target.clone();
+      if (offsetPx) {
+        const vfov = THREE.MathUtils.degToRad(s.persp.fov);
+        const visibleW = 2 * distance * Math.tan(vfov / 2) * s.persp.aspect;
+        const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+        toTarget.add(right.multiplyScalar((offsetPx / w) * visibleW));
+      }
       s.tween = {
         mode: '3D', start: performance.now(), dur: duration,
-        fromPos: s.persp.position.clone(), toPos: target.clone().add(dir.multiplyScalar(distance)),
-        fromTarget: s.controls3d.target.clone(), toTarget: target
+        fromPos: s.persp.position.clone(), toPos: toTarget.clone().add(dir.multiplyScalar(distance)),
+        fromTarget: s.controls3d.target.clone(), toTarget
       };
     },
     reset: resetView,
     roomAt
   }));
+
+  // Giro de cámara alrededor del punto de mira (rueda de órbita)
+  const orbitBy = (dAzimuth, dPolar) => {
+    if (!s.persp || s.camera !== s.persp) return;
+    s.tween = null;
+    const target = s.controls3d.target;
+    const offset = s.persp.position.clone().sub(target);
+    const sph = new THREE.Spherical().setFromVector3(offset);
+    sph.theta -= dAzimuth;
+    sph.phi = THREE.MathUtils.clamp(sph.phi - dPolar, 0.08, s.controls3d.maxPolarAngle);
+    offset.setFromSpherical(sph);
+    s.persp.position.copy(target).add(offset);
+    s.persp.lookAt(target);
+  };
+
+  const padDown = (e) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    padDrag.current = { x: e.clientX, y: e.clientY };
+    onInteract && onInteract();
+  };
+  const padMove = (e) => {
+    if (!padDrag.current) return;
+    const dx = e.clientX - padDrag.current.x;
+    const dy = e.clientY - padDrag.current.y;
+    padDrag.current = { x: e.clientX, y: e.clientY };
+    orbitBy(dx * 0.014, dy * 0.012);
+  };
+  const padUp = (e) => {
+    e.stopPropagation();
+    padDrag.current = null;
+  };
+  const stepRotate = (deg) => {
+    if (!s.persp || s.camera !== s.persp) return;
+    const target = s.controls3d.target.clone();
+    const offset = s.persp.position.clone().sub(target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
+    s.tween = {
+      mode: '3D', start: performance.now(), dur: 450,
+      fromPos: s.persp.position.clone(), toPos: target.clone().add(offset),
+      fromTarget: target.clone(), toTarget: target
+    };
+  };
 
   const zoomBy = (factor) => {
     if (!s.persp) return;
@@ -509,7 +588,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     <div
       ref={containerRef}
       className="vw"
-      style={{ cursor: roomsInteractive && hoveredRoomId ? 'pointer' : onPick ? pickCursor : 'grab' }}
+      style={{ cursor: roomsInteractive && hoveredRoomId ? 'pointer' : onPick ? pickCursor : 'grab', touchAction: 'none' }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerMove={handlePointerMove}
@@ -582,6 +661,24 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
             <div className="seg seg-vertical" role="group" aria-label="Modo de vista">
               <button type="button" className={viewMode === '3D' ? 'is-active' : ''} onClick={() => onViewModeChange && onViewModeChange('3D')}>3D</button>
               <button type="button" className={viewMode === '2D' ? 'is-active' : ''} onClick={() => onViewModeChange && onViewModeChange('2D')}>2D</button>
+            </div>
+          )}
+          {viewMode === '3D' && (
+            <div className="orbit" title="Arrastra aquí para girar la cámara">
+              <div
+                className="orbit-pad"
+                role="slider"
+                aria-label="Girar la cámara: arrastra en horizontal para rodear el edificio y en vertical para inclinar"
+                onPointerDown={padDown}
+                onPointerMove={padMove}
+                onPointerUp={padUp}
+                onPointerCancel={padUp}
+              >
+                <span className="orbit-ring" />
+                <span ref={compassRef} className="orbit-needle"><i>N</i></span>
+              </div>
+              <button type="button" className="orbit-step" aria-label="Girar a la izquierda" onClick={() => stepRotate(-45)}><RotateCcw size={14} strokeWidth={1.75} /></button>
+              <button type="button" className="orbit-step" aria-label="Girar a la derecha" onClick={() => stepRotate(45)}><RotateCw size={14} strokeWidth={1.75} /></button>
             </div>
           )}
           <div className="tool-stack">

@@ -1,15 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, ChevronUp, Users, BrickWall, Plug, Fan, Droplets, StickyNote, Crosshair, Trash2, ArrowLeft, Layers, MousePointerClick
+  Check, Users, BrickWall, Plug, Fan, Droplets, StickyNote, Crosshair, Trash2, ArrowLeft, Layers, MousePointerClick, ListChecks, X
 } from 'lucide-react';
 import { useApp, emptyRoomNotes } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
 import { LogoTab } from '../components/Logo';
-import { ProfileMenu, PriorityTag, StatusTag, Semaforo } from '../components/ui';
+import { ProfileMenu, StatusTag, Semaforo } from '../components/ui';
 import { ROOMS, roomById, POINT_TYPES, pointTypeById } from '../data/rooms';
 import { PRIORITIES, categoryLabel } from '../data/mockData';
 
-const NOTE_FIELDS = ['walls', 'floor', 'ceiling', 'sockets', 'circuit', 'hvac', 'plumbing'];
+const NOTE_FIELDS = ['walls', 'floor', 'ceiling', 'sockets', 'circuit', 'hvac', 'waterPoints', 'drains', 'shutoff', 'pipes', 'hotWater', 'plumbing'];
 const PRIO_ORDER = { alta: 3, media: 2, baja: 1 };
 
 const docLevel = (notes) => {
@@ -19,17 +19,15 @@ const docLevel = (notes) => {
 };
 
 // --------------------------------------------------------------------------
-// Ficha de incidencia en la lista
+// Fila de incidencia en la lista
 // --------------------------------------------------------------------------
-const Ticket = ({ incident, selected, onSelect, onOpenRoom }) => {
-  const { setSolved, updateIncident } = useApp();
+const TicketRow = ({ incident, onSelect }) => {
   const room = roomById(incident.roomId);
   const solved = incident.status === 'resuelta';
   const p = PRIORITIES[incident.userPriority];
-
   return (
-    <li className={`ticket ${selected ? 'is-selected' : ''} ${solved ? 'is-solved' : ''}`}>
-      <button type="button" className="ticket-row" onClick={() => onSelect(incident)} aria-expanded={selected}>
+    <li className={`ticket ${solved ? 'is-solved' : ''}`}>
+      <button type="button" className="ticket-row" onClick={() => onSelect(incident)}>
         <span className="ticket-bar" style={{ '--c': solved ? 'transparent' : p.color }} />
         <span className="ticket-code">{incident.code}</span>
         <span style={{ minWidth: 0 }}>
@@ -45,76 +43,115 @@ const Ticket = ({ incident, selected, onSelect, onOpenRoom }) => {
           <span className="label" title="Usuarios afectados"><Users size={11} strokeWidth={2} style={{ verticalAlign: -1 }} /> {incident.affectedCount}</span>
         </span>
       </button>
+    </li>
+  );
+};
 
-      {selected && (
-        <div className="ticket-detail">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <PriorityTag value={incident.userPriority} />
-            <StatusTag value={incident.status} />
-          </div>
-          {incident.description && <p>{incident.description}</p>}
-          {incident.photo && <img src={incident.photo} alt="Foto adjunta" style={{ maxWidth: '100%', maxHeight: 180, border: '1px solid var(--ink)' }} />}
-          <dl className="kv">
-            <dt>Estancia</dt>
-            <dd>
-              {room ? (
-                <button type="button" className="cell-action" onClick={() => onOpenRoom(room)}>
-                  {room.name} <span className="link">Capa técnica</span>
-                </button>
-              ) : 'Zona común'}
-            </dd>
-            <dt>Reporta</dt><dd>{incident.reporter} · {incident.date}</dd>
-            <dt>Afectados</dt><dd>{incident.affectedCount} usuarios</dd>
-            <dt>Punto</dt><dd className="mono" style={{ fontWeight: 500 }}>X {incident.worldPos.x.toFixed(1)} · Z {incident.worldPos.z.toFixed(1)}</dd>
-          </dl>
+// --------------------------------------------------------------------------
+// Detalle de una incidencia (ocupa todo el panel)
+// --------------------------------------------------------------------------
+const IncidentDetail = ({ incident, onOpenRoom }) => {
+  const { setSolved, updateIncident, addToast } = useApp();
+  const room = roomById(incident.roomId);
+  const solved = incident.status === 'resuelta';
+  const original = incident.reportedPriority || incident.userPriority;
+
+  const setPriority = (value) => {
+    if (value === incident.userPriority) return;
+    updateIncident(incident.id, { userPriority: value, reportedPriority: original });
+    addToast(`Prioridad de ${incident.code}: ${PRIORITIES[value].label.toLowerCase()}.`, 'success');
+  };
+
+  return (
+    <div className="inc-detail">
+      <section className="inc-detail-sec">
+        <span className="label">{incident.code} · {categoryLabel(incident.category)}</span>
+        <h3 className="inc-detail-title">{incident.title}</h3>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <StatusTag value={incident.status} />
+          <span className="tag"><Users size={12} strokeWidth={2} /> {incident.affectedCount} afectados</span>
+        </div>
+        {incident.description && <p>{incident.description}</p>}
+        {incident.photo && <img src={incident.photo} alt="Foto adjunta" className="inc-detail-photo" />}
+      </section>
+
+      <section className="inc-detail-sec">
+        <span className="label">Prioridad</span>
+        <div className="prio-picker prio-picker-sm" role="radiogroup" aria-label="Prioridad">
+          {['baja', 'media', 'alta'].map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={incident.userPriority === v} className={incident.userPriority === v ? 'is-active' : ''} onClick={() => setPriority(v)}>
+              <span className="dot" style={{ '--c': PRIORITIES[v].color }} /> {PRIORITIES[v].label}
+            </button>
+          ))}
+        </div>
+        <span className="label" style={{ color: 'var(--ink-70)' }}>
+          {original !== incident.userPriority ? `El usuario indicó: ${PRIORITIES[original].label}` : 'Indicada por el usuario al reportar'}
+        </span>
+      </section>
+
+      <section className="inc-detail-sec">
+        <dl className="kv">
+          <dt>Estancia</dt>
+          <dd>
+            {room ? (
+              <button type="button" className="cell-action" onClick={() => onOpenRoom(room)}>
+                {room.name} <span className="link">Capa técnica</span>
+              </button>
+            ) : 'Zona común'}
+          </dd>
+          <dt>Reporta</dt><dd>{incident.reporter} · {incident.date}</dd>
+          <dt>Punto</dt><dd className="mono" style={{ fontWeight: 500 }}>X {incident.worldPos.x.toFixed(1)} · Z {incident.worldPos.z.toFixed(1)}</dd>
+        </dl>
+      </section>
+
+      <section className="inc-detail-sec">
+        <div className="field">
+          <label className="label" htmlFor={`tn-${incident.id}`}>Notas de reparación</label>
+          <textarea
+            id={`tn-${incident.id}`}
+            className="textarea"
+            style={{ minHeight: 84, fontSize: 13 }}
+            value={incident.technicalNotes}
+            onChange={(e) => updateIncident(incident.id, { technicalNotes: e.target.value })}
+            placeholder="Diagnóstico, material necesario, empresa…"
+          />
+        </div>
+        <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <div className="field">
-            <label className="label" htmlFor={`tn-${incident.id}`}>Notas de reparación</label>
-            <textarea
-              id={`tn-${incident.id}`}
-              className="textarea"
-              style={{ minHeight: 72, fontSize: 13 }}
-              value={incident.technicalNotes}
-              onChange={(e) => updateIncident(incident.id, { technicalNotes: e.target.value })}
-              placeholder="Diagnóstico, material necesario, empresa…"
+            <label className="label" htmlFor={`cost-${incident.id}`}>Coste estimado (€)</label>
+            <input
+              id={`cost-${incident.id}`}
+              className="input"
+              style={{ height: 36, fontSize: 13 }}
+              inputMode="numeric"
+              value={incident.estimatedCost || ''}
+              onChange={(e) => updateIncident(incident.id, { estimatedCost: Number(e.target.value.replace(/\D/g, '')) || 0 })}
+              placeholder="0"
             />
           </div>
-          <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            <div className="field">
-              <label className="label" htmlFor={`cost-${incident.id}`}>Coste estimado (€)</label>
-              <input
-                id={`cost-${incident.id}`}
-                className="input"
-                style={{ height: 36, fontSize: 13 }}
-                inputMode="numeric"
-                value={incident.estimatedCost || ''}
-                onChange={(e) => updateIncident(incident.id, { estimatedCost: Number(e.target.value.replace(/\D/g, '')) || 0 })}
-                placeholder="0"
-              />
-            </div>
-            <div className="field">
-              <span className="label">Estado de trabajo</span>
-              <div className="seg seg-fill">
-                <button type="button" className={incident.status === 'abierta' ? 'is-active' : ''} onClick={() => updateIncident(incident.id, { status: 'abierta' })}>Nueva</button>
-                <button type="button" className={incident.status === 'en_proceso' ? 'is-active' : ''} onClick={() => updateIncident(incident.id, { status: 'en_proceso' })}>En curso</button>
-              </div>
+          <div className="field">
+            <span className="label">Estado de trabajo</span>
+            <div className="seg seg-fill">
+              <button type="button" className={incident.status === 'abierta' ? 'is-active' : ''} onClick={() => updateIncident(incident.id, { status: 'abierta' })}>Nueva</button>
+              <button type="button" className={incident.status === 'en_proceso' ? 'is-active' : ''} onClick={() => updateIncident(incident.id, { status: 'en_proceso' })}>En curso</button>
             </div>
           </div>
-          <button type="button" className={`solve-toggle ${solved ? 'is-on' : ''}`} onClick={() => setSolved(incident.id, !solved)} aria-pressed={solved}>
-            <span className="box">{solved && <Check size={13} strokeWidth={3} />}</span>
-            {solved ? 'Solucionada' : 'Marcar como solucionada'}
-          </button>
         </div>
-      )}
-    </li>
+        <button type="button" className={`solve-toggle ${solved ? 'is-on' : ''}`} onClick={() => setSolved(incident.id, !solved)} aria-pressed={solved}>
+          <span className="box">{solved && <Check size={13} strokeWidth={3} />}</span>
+          {solved ? 'Solucionada' : 'Marcar como solucionada'}
+        </button>
+      </section>
+    </div>
   );
 };
 
 // --------------------------------------------------------------------------
 // Editor de notas técnicas de una estancia
 // --------------------------------------------------------------------------
-const RoomEditor = ({ buildingId, room, placingType, setPlacingType, onBack, onFocusPoint }) => {
+const RoomEditor = ({ buildingId, room, placingType, setPlacingType, onFocusPoint }) => {
   const { notesFor, updateRoomNotes } = useApp();
-  const notes = notesFor(buildingId, room.id) || emptyRoomNotes();
+  const notes = { ...emptyRoomNotes(), ...(notesFor(buildingId, room.id) || {}) };
   const set = (field) => (e) => updateRoomNotes(buildingId, room.id, { [field]: e.target.value });
   const [pointType, setPointType] = useState('enchufe');
 
@@ -127,9 +164,6 @@ const RoomEditor = ({ buildingId, room, placingType, setPlacingType, onBack, onF
     <div>
       <div className="side-head" style={{ borderBottom: '1px solid var(--line)' }}>
         <div className="room-head">
-          <button type="button" className="icon-btn" onClick={onBack} aria-label="Volver a la lista de estancias">
-            <ArrowLeft size={16} strokeWidth={1.75} />
-          </button>
           <div className="grow">
             <span className="label">{room.code} · {room.use} · {room.area} m²</span>
             <h3>{room.name}</h3>
@@ -158,10 +192,30 @@ const RoomEditor = ({ buildingId, room, placingType, setPlacingType, onBack, onF
       </section>
 
       <section className="spec-block">
-        <h4 className="spec-block-title"><Fan size={15} strokeWidth={1.75} /> Climatización y fontanería</h4>
+        <h4 className="spec-block-title"><Fan size={15} strokeWidth={1.75} /> Climatización</h4>
         <div className="spec-fields">
-          <div className="field full"><label className="label">Climatización</label><input className="input" value={notes.hvac} onChange={set('hvac')} placeholder="Equipo, potencia, mantenimiento" /></div>
-          <div className="field full"><label className="label">Fontanería</label><input className="input" value={notes.plumbing} onChange={set('plumbing')} placeholder="Tomas, desagües, llaves de corte" /></div>
+          <div className="field full"><label className="label">Equipos</label><input className="input" value={notes.hvac || ''} onChange={set('hvac')} placeholder="Equipo, potencia, mantenimiento" /></div>
+        </div>
+      </section>
+
+      <section className="spec-block">
+        <h4 className="spec-block-title"><Droplets size={15} strokeWidth={1.75} /> Fontanería</h4>
+        <div className="spec-fields">
+          <div className="field"><label className="label">Nº de tomas de agua</label><input className="input" inputMode="numeric" value={notes.waterPoints || ''} onChange={set('waterPoints')} placeholder="0" /></div>
+          <div className="field">
+            <label className="label">Agua caliente (ACS)</label>
+            <select className="select" value={notes.hotWater || ''} onChange={set('hotWater')}>
+              <option value="">Sin indicar</option>
+              <option>Sí</option>
+              <option>No</option>
+              <option>Termo eléctrico</option>
+              <option>Central</option>
+            </select>
+          </div>
+          <div className="field full"><label className="label">Llave de corte</label><input className="input" value={notes.shutoff || ''} onChange={set('shutoff')} placeholder="Ej. Llave general junto a la puerta norte" /></div>
+          <div className="field full"><label className="label">Desagües y sumideros</label><input className="input" value={notes.drains || ''} onChange={set('drains')} placeholder="Ej. 2 sifones + sumidero central" /></div>
+          <div className="field full"><label className="label">Material de tuberías</label><input className="input" value={notes.pipes || ''} onChange={set('pipes')} placeholder="Ej. Multicapa Ø20 / desagüe PVC" /></div>
+          <div className="field full"><label className="label">Aparatos y observaciones</label><input className="input" value={notes.plumbing || ''} onChange={set('plumbing')} placeholder="Lavabos, fregaderos, fuentes, incidencias previas" /></div>
         </div>
       </section>
 
@@ -214,6 +268,8 @@ const RoomEditor = ({ buildingId, room, placingType, setPlacingType, onBack, onF
 
 // --------------------------------------------------------------------------
 // Vista principal del arquitecto / técnico
+// El modelo ocupa toda la pantalla; Incidencias y Capa técnica son paneles
+// flotantes que se abren desde la barra superior y se pueden cerrar.
 // --------------------------------------------------------------------------
 export const ArchitectViewer = () => {
   const {
@@ -221,10 +277,11 @@ export const ArchitectViewer = () => {
     roomNotes, updateRoomNotes, notesFor, addToast
   } = useApp();
   const viewer = useRef(null);
-  const myBuildings = buildings.filter((b) => b.architectId === architectId);
+  const myBuildings = buildings.filter((b) => b.architectIds.includes(architectId));
   const building = myBuildings.find((b) => b.id === architectBuildingId) || myBuildings[0];
 
-  const [tab, setTab] = useState('incidents');
+  const [layer, setLayer] = useState('incidents'); // capa visible en el modelo
+  const [panelOpen, setPanelOpen] = useState(false);
   const [viewMode, setViewMode] = useState('3D');
   const [compactLogo, setCompactLogo] = useState(false);
   const [prioFilter, setPrioFilter] = useState('all');
@@ -232,23 +289,27 @@ export const ArchitectViewer = () => {
   const [selectedId, setSelectedId] = useState(null);
   const [selectedRoomId, setSelectedRoomId] = useState(null);
   const [placingType, setPlacingType] = useState(null);
-  const [collapsed, setCollapsed] = useState(false);
 
   const buildingIncidents = useMemo(
     () => incidents.filter((i) => building && i.buildingId === building.id),
     [incidents, building]
   );
   const pending = buildingIncidents.filter((i) => i.status !== 'resuelta');
+  const byState = buildingIncidents.filter((i) => (stateFilter === 'pending' ? i.status !== 'resuelta' : stateFilter === 'solved' ? i.status === 'resuelta' : true));
   const counts = {
-    alta: pending.filter((i) => i.userPriority === 'alta').length,
-    media: pending.filter((i) => i.userPriority === 'media').length,
-    baja: pending.filter((i) => i.userPriority === 'baja').length
+    all: byState.length,
+    alta: byState.filter((i) => i.userPriority === 'alta').length,
+    media: byState.filter((i) => i.userPriority === 'media').length,
+    baja: byState.filter((i) => i.userPriority === 'baja').length
   };
 
-  const visibleIncidents = buildingIncidents
-    .filter((i) => (stateFilter === 'pending' ? i.status !== 'resuelta' : stateFilter === 'solved' ? i.status === 'resuelta' : true))
+  const visibleIncidents = byState
     .filter((i) => prioFilter === 'all' || i.userPriority === prioFilter)
     .sort((a, b) => (a.status === 'resuelta') - (b.status === 'resuelta') || PRIO_ORDER[b.userPriority] - PRIO_ORDER[a.userPriority] || b.affectedCount - a.affectedCount);
+
+  const selected = buildingIncidents.find((i) => i.id === selectedId) || null;
+  // Si la seleccionada queda fuera del filtro, sigue visible en el modelo
+  const pins = selected && !visibleIncidents.includes(selected) ? [...visibleIncidents, selected] : visibleIncidents;
 
   const documentedRoomIds = ROOMS.filter((r) => docLevel(roomNotes[`${building?.id}:${r.id}`]) > 0).map((r) => r.id);
   const annotations = useMemo(() => {
@@ -263,26 +324,44 @@ export const ArchitectViewer = () => {
   }, [roomNotes, building]);
 
   const selectedRoom = roomById(selectedRoomId);
+  // Con el panel abierto a la derecha (escritorio) el punto se encuadra en la zona libre
+  const panelOffset = () => (window.matchMedia('(max-width: 860px)').matches ? 0 : 212);
+
+  const openLayer = (next) => {
+    if (layer === next && panelOpen) {
+      setPanelOpen(false);
+      return;
+    }
+    setLayer(next);
+    setPanelOpen(true);
+    setPlacingType(null);
+    if (next === 'tech') setSelectedId(null);
+  };
+
+  const closePanel = () => {
+    setPanelOpen(false);
+    setSelectedId(null);
+    setPlacingType(null);
+  };
 
   const selectIncident = (inc) => {
-    const next = selectedId === inc.id ? null : inc.id;
-    setSelectedId(next);
-    if (next) {
-      setCollapsed(false);
-      viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 26 });
-    }
+    setLayer('incidents');
+    setPanelOpen(true);
+    setSelectedId(inc.id);
+    viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 26, offsetPx: panelOffset() });
   };
 
   const openRoom = (room) => {
-    setTab('tech');
+    setLayer('tech');
+    setPanelOpen(true);
+    setSelectedId(null);
     setSelectedRoomId(room.id);
     setPlacingType(null);
-    setCollapsed(false);
-    viewer.current && viewer.current.flyTo(room.center, { distance: 42, zoom: 2.6 });
+    viewer.current && viewer.current.flyTo(room.center, { distance: 42, zoom: 2.6, offsetPx: panelOffset() });
   };
 
   const handlePick = (pick) => {
-    if (tab !== 'tech') return;
+    if (layer !== 'tech') return;
     if (placingType && selectedRoom) {
       if (!pick.room || pick.room.id !== selectedRoom.id) {
         addToast(`Coloca el punto dentro de ${selectedRoom.name}.`, 'warning');
@@ -303,8 +382,10 @@ export const ArchitectViewer = () => {
 
   if (!building) return <div className="app" />;
 
+  const showDetail = layer === 'incidents' && selected;
+
   return (
-    <div className="app arch">
+    <div className={`app arch ${panelOpen ? 'has-panel' : ''}`}>
       <header className={`topbar ${compactLogo ? 'has-compact-logo' : ''}`}>
         <div className="topbar-title">
           <span className="label">Edificio {building.code}</span>
@@ -323,13 +404,16 @@ export const ArchitectViewer = () => {
           )}
         </div>
         <div className="topbar-spacer" />
-        <div className="topbar-group hide-sm" aria-label="Pendientes por prioridad">
-          {['alta', 'media', 'baja'].map((p) => (
-            <span key={p} className="tag" style={{ '--c': PRIORITIES[p].color }}>
-              <span className="dot" style={{ '--c': PRIORITIES[p].color }} />
-              {counts[p]} {PRIORITIES[p].label}
-            </span>
-          ))}
+        <div className="seg layer-switch" role="group" aria-label="Paneles">
+          <button type="button" className={layer === 'incidents' ? 'is-active' : ''} aria-pressed={layer === 'incidents' && panelOpen} aria-label="Incidencias" onClick={() => openLayer('incidents')}>
+            <ListChecks size={14} strokeWidth={1.75} />
+            <span className="layer-text">Incidencias</span>
+            <span className="layer-count">{pending.length}</span>
+          </button>
+          <button type="button" className={layer === 'tech' ? 'is-active' : ''} aria-pressed={layer === 'tech' && panelOpen} aria-label="Capa técnica" onClick={() => openLayer('tech')}>
+            <Layers size={14} strokeWidth={1.75} />
+            <span className="layer-text">Capa técnica</span>
+          </button>
         </div>
         <ProfileMenu role="ARCHITECT" />
       </header>
@@ -337,58 +421,61 @@ export const ArchitectViewer = () => {
       <LogoTab compact={compactLogo} onToggle={() => setCompactLogo((v) => !v)} />
 
       <div className="arch-body">
-        <div className="arch-stage">
-          <ThreeBimViewer
-            ref={viewer}
-            incidents={tab === 'incidents' ? visibleIncidents : []}
-            selectedIncidentId={selectedId}
-            onSelectIncident={(inc) => { setTab('incidents'); selectIncident(inc); }}
-            pinColor={(inc) => (inc.status === 'resuelta' ? '#10B981' : PRIORITIES[inc.userPriority].color)}
-            pinMuted={(inc) => inc.status === 'resuelta'}
-            rooms={ROOMS}
-            roomsInteractive={tab === 'tech'}
-            selectedRoomId={tab === 'tech' ? selectedRoomId : null}
-            documentedRoomIds={documentedRoomIds}
-            annotations={tab === 'tech' ? annotations : []}
-            onSelectAnnotation={(a) => openRoom(roomById(a.roomId))}
-            onPick={tab === 'tech' ? handlePick : null}
-            pickCursor={placingType ? 'crosshair' : 'pointer'}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-            allow2D
-            onInteract={() => setCompactLogo(true)}
-          />
-          {placingType && selectedRoom && (
-            <div className="vw-badge">
-              Pulsa dentro de {selectedRoom.name} para colocar: {pointTypeById(placingType).label}
-              <button type="button" onClick={() => setPlacingType(null)}>Cancelar</button>
-            </div>
-          )}
-        </div>
+        <ThreeBimViewer
+          ref={viewer}
+          incidents={layer === 'incidents' ? pins : []}
+          selectedIncidentId={selectedId}
+          onSelectIncident={selectIncident}
+          pinColor={(inc) => (inc.status === 'resuelta' ? '#10B981' : PRIORITIES[inc.userPriority].color)}
+          pinMuted={(inc) => inc.status === 'resuelta'}
+          rooms={ROOMS}
+          roomsInteractive={layer === 'tech'}
+          selectedRoomId={layer === 'tech' ? selectedRoomId : null}
+          documentedRoomIds={documentedRoomIds}
+          annotations={layer === 'tech' ? annotations : []}
+          onSelectAnnotation={(a) => openRoom(roomById(a.roomId))}
+          onPick={layer === 'tech' ? handlePick : null}
+          pickCursor={placingType ? 'crosshair' : 'pointer'}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          allow2D
+          onInteract={() => setCompactLogo(true)}
+        />
+        {placingType && selectedRoom && (
+          <div className="vw-badge">
+            Pulsa dentro de {selectedRoom.name} para colocar: {pointTypeById(placingType).label}
+            <button type="button" onClick={() => setPlacingType(null)}>Cancelar</button>
+          </div>
+        )}
 
-        <aside className={`side ${collapsed ? 'is-collapsed' : ''}`}>
-          <div className="side-head">
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div className="seg seg-fill" role="tablist" style={{ flex: 1 }}>
-                <button type="button" role="tab" aria-selected={tab === 'incidents'} className={tab === 'incidents' ? 'is-active' : ''} onClick={() => { setTab('incidents'); setPlacingType(null); setCollapsed(false); }}>
-                  Incidencias · {pending.length}
+        {panelOpen && (
+          <aside className="panel" aria-label={layer === 'incidents' ? 'Incidencias' : 'Capa técnica'}>
+            <header className="panel-head">
+              {showDetail ? (
+                <button type="button" className="panel-back" onClick={() => setSelectedId(null)}>
+                  <ArrowLeft size={16} strokeWidth={1.75} /> Incidencias
                 </button>
-                <button type="button" role="tab" aria-selected={tab === 'tech'} className={tab === 'tech' ? 'is-active' : ''} onClick={() => { setTab('tech'); setCollapsed(false); }}>
-                  <Layers size={13} strokeWidth={2} /> Capa técnica
+              ) : layer === 'tech' && selectedRoom ? (
+                <button type="button" className="panel-back" onClick={() => { setSelectedRoomId(null); setPlacingType(null); }}>
+                  <ArrowLeft size={16} strokeWidth={1.75} /> Estancias
                 </button>
-              </div>
-              <button type="button" className="icon-btn show-sm" style={{ width: 34, height: 34 }} onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? 'Mostrar panel' : 'Ocultar panel'}>
-                {collapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              ) : (
+                <h2 className="panel-title">{layer === 'incidents' ? 'Incidencias' : 'Capa técnica'}</h2>
+              )}
+              <button type="button" className="icon-btn is-plain" onClick={closePanel} aria-label="Cerrar panel">
+                <X size={18} strokeWidth={1.75} />
               </button>
-            </div>
+            </header>
 
-            {tab === 'incidents' && !collapsed && (
-              <>
-                <div className="side-filters" role="group" aria-label="Filtrar por prioridad de usuarios">
-                  <button type="button" className={`filter-chip ${prioFilter === 'all' ? 'is-active' : ''}`} onClick={() => setPrioFilter('all')}>Todas</button>
+            {layer === 'incidents' && !showDetail && (
+              <div className="panel-filters">
+                <div className="prio-filter" role="group" aria-label="Filtrar por prioridad">
+                  <button type="button" className={prioFilter === 'all' ? 'is-active' : ''} onClick={() => setPrioFilter('all')}>
+                    <strong>{counts.all}</strong><span>Todas</span>
+                  </button>
                   {['alta', 'media', 'baja'].map((p) => (
-                    <button key={p} type="button" className={`filter-chip ${prioFilter === p ? 'is-active' : ''}`} onClick={() => setPrioFilter(p)}>
-                      <span className="dot" style={{ '--c': PRIORITIES[p].color }} /> {PRIORITIES[p].label}
+                    <button key={p} type="button" className={prioFilter === p ? 'is-active' : ''} style={{ '--c': PRIORITIES[p].color }} onClick={() => setPrioFilter(prioFilter === p ? 'all' : p)}>
+                      <strong>{counts[p]}</strong><span><i className="dot" style={{ '--c': PRIORITIES[p].color }} /> {PRIORITIES[p].label}</span>
                     </button>
                   ))}
                 </div>
@@ -397,66 +484,64 @@ export const ArchitectViewer = () => {
                   <button type="button" className={stateFilter === 'solved' ? 'is-active' : ''} onClick={() => setStateFilter('solved')}>Solucionadas</button>
                   <button type="button" className={stateFilter === 'all' ? 'is-active' : ''} onClick={() => setStateFilter('all')}>Todas</button>
                 </div>
-              </>
-            )}
-          </div>
-
-          <div className="side-body">
-            {tab === 'incidents' && (
-              visibleIncidents.length === 0 ? (
-                <div className="empty"><Check size={22} color="#10B981" /><strong>Nada pendiente con este filtro</strong></div>
-              ) : (
-                <ul className="inc-list">
-                  {visibleIncidents.map((inc) => (
-                    <Ticket key={inc.id} incident={inc} selected={selectedId === inc.id} onSelect={selectIncident} onOpenRoom={openRoom} />
-                  ))}
-                </ul>
-              )
+              </div>
             )}
 
-            {tab === 'tech' && !selectedRoom && (
-              <>
-                <div className="sheet-section" style={{ borderBottom: '1px solid var(--line)' }}>
-                  <span className="label">Capa técnica de espacios</span>
-                  <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.55 }}>
-                    Pasa el ratón por el modelo: cada estancia se ilumina. Púlsala para documentar materiales, instalaciones y puntos técnicos que te servirán al resolver incidencias.
-                  </p>
-                </div>
-                <ul className="room-list">
-                  {ROOMS.map((r) => {
-                    const lvl = docLevel(roomNotes[`${building.id}:${r.id}`]);
-                    const open = pending.filter((i) => i.roomId === r.id).length;
-                    return (
-                      <li key={r.id}>
-                        <button type="button" className="room-item" onClick={() => openRoom(r)}>
-                          <span className="mono">{r.code}</span>
-                          <span style={{ minWidth: 0 }}>
-                            <strong style={{ display: 'block' }}>{r.name}</strong>
-                            <span className="label" style={{ color: 'var(--ink-70)' }}>{r.area} m²{open ? ` · ${open} incidencia${open > 1 ? 's' : ''}` : ''}</span>
-                          </span>
-                          <span className="room-progress" aria-label={`Documentación ${lvl} de 5`}>
-                            {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= lvl ? 'on' : ''} />)}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
+            <div className="panel-body">
+              {showDetail && <IncidentDetail key={selected.id} incident={selected} onOpenRoom={openRoom} />}
 
-            {tab === 'tech' && selectedRoom && (
-              <RoomEditor
-                buildingId={building.id}
-                room={selectedRoom}
-                placingType={placingType}
-                setPlacingType={setPlacingType}
-                onBack={() => { setSelectedRoomId(null); setPlacingType(null); }}
-                onFocusPoint={(p) => viewer.current && viewer.current.flyTo(p.pos, { distance: 14, zoom: 5 })}
-              />
-            )}
-          </div>
-        </aside>
+              {layer === 'incidents' && !showDetail && (
+                visibleIncidents.length === 0 ? (
+                  <div className="empty"><Check size={22} color="#10B981" /><strong>Nada con este filtro</strong></div>
+                ) : (
+                  <ul className="inc-list">
+                    {visibleIncidents.map((inc) => <TicketRow key={inc.id} incident={inc} onSelect={selectIncident} />)}
+                  </ul>
+                )
+              )}
+
+              {layer === 'tech' && !selectedRoom && (
+                <>
+                  <div className="sheet-section" style={{ borderBottom: '1px solid var(--line)' }}>
+                    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+                      Pasa el ratón por el modelo: cada estancia se ilumina. Púlsala para documentar materiales, instalaciones y puntos técnicos.
+                    </p>
+                  </div>
+                  <ul className="room-list">
+                    {ROOMS.map((r) => {
+                      const lvl = docLevel(roomNotes[`${building.id}:${r.id}`]);
+                      const open = pending.filter((i) => i.roomId === r.id).length;
+                      return (
+                        <li key={r.id}>
+                          <button type="button" className="room-item" onClick={() => openRoom(r)}>
+                            <span className="mono">{r.code}</span>
+                            <span style={{ minWidth: 0 }}>
+                              <strong style={{ display: 'block' }}>{r.name}</strong>
+                              <span className="label" style={{ color: 'var(--ink-70)' }}>{r.area} m²{open ? ` · ${open} incidencia${open > 1 ? 's' : ''}` : ''}</span>
+                            </span>
+                            <span className="room-progress" aria-label={`Documentación ${lvl} de 5`}>
+                              {[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= lvl ? 'on' : ''} />)}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+
+              {layer === 'tech' && selectedRoom && (
+                <RoomEditor
+                  buildingId={building.id}
+                  room={selectedRoom}
+                  placingType={placingType}
+                  setPlacingType={setPlacingType}
+                  onFocusPoint={(p) => viewer.current && viewer.current.flyTo(p.pos, { distance: 14, zoom: 5, offsetPx: panelOffset() })}
+                />
+              )}
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

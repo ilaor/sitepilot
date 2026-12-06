@@ -26,7 +26,9 @@ export const buildingUrl = (buildingId) =>
   `${window.location.origin}/?rol=usuario&edificio=${encodeURIComponent(buildingId)}`;
 
 export const emptyRoomNotes = () => ({
-  walls: '', floor: '', ceiling: '', sockets: '', circuit: '', hvac: '', plumbing: '', notes: '', points: [], updatedAt: null
+  walls: '', floor: '', ceiling: '', sockets: '', circuit: '', hvac: '',
+  plumbing: '', waterPoints: '', drains: '', shutoff: '', pipes: '', hotWater: '',
+  notes: '', points: [], updatedAt: null
 });
 
 const today = () => new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -39,7 +41,7 @@ export const AppProvider = ({ children }) => {
 
   const [folders, setFolders] = useState(INITIAL_FOLDERS);
   const [buildings, setBuildings] = useState(INITIAL_BUILDINGS);
-  const [architects] = useState(INITIAL_ARCHITECTS);
+  const [architects, setArchitects] = useState(INITIAL_ARCHITECTS);
   const [incidents, setIncidents] = useState(INITIAL_INCIDENTS);
   const [roomNotes, setRoomNotes] = useState(INITIAL_ROOM_NOTES);
   const [toasts, setToasts] = useState([]);
@@ -60,6 +62,10 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   const architectName = (id) => architects.find((a) => a.id === id)?.name || 'Sin asignar';
+  const architectNames = (ids = []) => {
+    const names = ids.map((id) => architects.find((a) => a.id === id)?.name).filter(Boolean);
+    return names.length ? names.join(', ') : 'Sin asignar';
+  };
   const buildingById = (id) => buildings.find((b) => b.id === id) || null;
 
   // ---------------- Incidencias ----------------
@@ -130,6 +136,35 @@ export const AppProvider = ({ children }) => {
     return folder;
   };
 
+  const updateFolder = (id, name) => {
+    setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
+    addToast(`Carpeta renombrada a "${name.trim()}".`, 'success');
+  };
+
+  const deleteFolder = (id) => {
+    const folder = folders.find((f) => f.id === id);
+    setFolders((prev) => prev.filter((f) => f.id !== id));
+    if (folder) addToast(`Carpeta "${folder.name}" eliminada.`, 'info');
+  };
+
+  // ---------------- Entidad: técnicos ----------------
+  const addArchitect = (data) => {
+    const architect = {
+      id: `arc${Date.now()}`,
+      name: data.name.trim(),
+      role: data.role,
+      college: data.college.trim() || '—',
+      email: data.email.trim(),
+      phone: data.phone.trim()
+    };
+    setArchitects((prev) => [...prev, architect]);
+    if (data.buildingIds && data.buildingIds.length) {
+      setBuildings((prev) => prev.map((b) => (data.buildingIds.includes(b.id) ? { ...b, architectIds: [...b.architectIds, architect.id] } : b)));
+    }
+    addToast(`${architect.name} dado/a de alta como técnico.`, 'success');
+    return architect;
+  };
+
   const addBuilding = (data) => {
     const building = {
       id: `b${Date.now()}`,
@@ -137,7 +172,7 @@ export const AppProvider = ({ children }) => {
       code: data.code || String(Math.floor(Math.random() * 9000) + 1000),
       name: data.name.trim(),
       use: data.use || 'Docente',
-      architectId: data.architectId || null,
+      architectIds: data.architectIds || [],
       floors: data.floors || 'PB',
       area: Number(data.area) || 0,
       year: data.year || new Date().getFullYear(),
@@ -150,13 +185,14 @@ export const AppProvider = ({ children }) => {
     return building;
   };
 
-  const assignArchitect = (buildingId, architectId) => {
-    setBuildings((prev) => prev.map((b) => (b.id === buildingId ? { ...b, architectId } : b)));
-    addToast(`${architectName(architectId)} asignado/a como responsable.`, 'success');
+  const assignArchitects = (buildingId, architectIds) => {
+    setBuildings((prev) => prev.map((b) => (b.id === buildingId ? { ...b, architectIds } : b)));
+    addToast(architectIds.length ? `Responsables actualizados: ${architectNames(architectIds)}.` : 'Edificio sin responsable técnico.', 'success');
   };
 
   const resetDemo = () => {
     setFolders(INITIAL_FOLDERS);
+    setArchitects(INITIAL_ARCHITECTS);
     setBuildings(INITIAL_BUILDINGS);
     setIncidents(INITIAL_INCIDENTS);
     setRoomNotes(INITIAL_ROOM_NOTES);
@@ -170,10 +206,10 @@ export const AppProvider = ({ children }) => {
     architectId: ARCHITECT_ID,
     currentUserId: CURRENT_USER_ID,
     folders, buildings, architects, incidents, roomNotes,
-    buildingById, architectName,
+    buildingById, architectName, architectNames,
     addIncident, updateIncident, toggleAffected, setSolved,
     notesFor, updateRoomNotes,
-    addFolder, addBuilding, assignArchitect,
+    addFolder, updateFolder, deleteFolder, addBuilding, assignArchitects, addArchitect,
     toasts, addToast, resetDemo
   };
 

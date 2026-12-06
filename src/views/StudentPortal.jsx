@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Zap, Lightbulb, Thermometer, Droplets, DoorOpen, Armchair, SprayCan, CircleHelp,
-  ListChecks, ChevronRight, ArrowLeft, ImagePlus, Check, Crosshair, Users, MapPin
+  ListChecks, ChevronRight, ArrowLeft, ImagePlus, Check, Crosshair, Users, MapPin, X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
@@ -286,177 +286,133 @@ const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine
 };
 
 // --------------------------------------------------------------------------
-// Ficha rápida al pulsar un pin existente
-// --------------------------------------------------------------------------
-const IncidentQuickView = ({ incident, onClose }) => {
-  const { toggleAffected, addToast } = useApp();
-  const room = roomById(incident.roomId);
-  return (
-    <Sheet index={incident.code} kicker={categoryLabel(incident.category)} title={incident.title} onClose={onClose} size="sheet-sm"
-      footer={
-        <>
-          <button type="button" className="btn" onClick={onClose}>Cerrar</button>
-          <button
-            type="button"
-            className={`btn ${incident.hasAffectedMe ? 'btn-ink' : 'btn-primary'}`}
-            onClick={() => {
-              const on = toggleAffected(incident.id);
-              addToast(on ? `Sumado a ${incident.code}.` : `Retirado tu +1 de ${incident.code}.`, on ? 'success' : 'info');
-            }}
-          >
-            <Users size={16} strokeWidth={1.75} />
-            {incident.hasAffectedMe ? 'Te afecta' : '+1 Me afecta también'}
-          </button>
-        </>
-      }
-    >
-      <div className="sheet-section">
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-          <StatusTag value={incident.status} />
-          <PriorityTag value={incident.userPriority} />
-          <span className="tag"><Users size={12} strokeWidth={2} /> {incident.affectedCount} afectados</span>
-        </div>
-        {incident.description && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{incident.description}</p>}
-        <dl className="kv" style={{ marginTop: 16 }}>
-          <dt>Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd>
-          <dt>Reportada</dt><dd>{incident.date}</dd>
-        </dl>
-      </div>
-    </Sheet>
-  );
-};
-
-// --------------------------------------------------------------------------
-// Mis incidencias (lista grande + detalle)
+// Mis incidencias: panel lateral en escritorio, pantalla completa en móvil.
+// Una sola lista: las que he reportado y las que he marcado como «me afecta».
 // --------------------------------------------------------------------------
 const STEPS = ['abierta', 'en_proceso', 'resuelta'];
 
-const MyIncidents = ({ onClose, onLocate, initialId = null }) => {
-  const { incidents, currentUserId, buildingById } = useApp();
-  const [tab, setTab] = useState('mine');
-  const [openId, setOpenId] = useState(initialId);
-  const mine = incidents.filter((i) => i.reporterId === currentUserId);
-  const affected = incidents.filter((i) => i.reporterId !== currentUserId && i.hasAffectedMe);
-  const list = tab === 'mine' ? mine : affected;
-  const current = incidents.find((i) => i.id === openId);
+const MyIncidentsPanel = ({ list, openId, setOpenId, onClose, onLocate }) => {
+  const { currentUserId, buildingById, toggleAffected, addToast } = useApp();
+  const current = list.find((i) => i.id === openId) || null;
 
   if (current) {
     const room = roomById(current.roomId);
     const building = buildingById(current.buildingId);
     const stepIndex = STEPS.indexOf(current.status);
+    const mine = current.reporterId === currentUserId;
     return (
-      <Sheet
-        index={current.code}
-        kicker="Mis incidencias"
-        title={current.title}
-        onClose={onClose}
-        size="sheet-tall"
-        footer={
-          <>
-            <button type="button" className="btn" onClick={() => setOpenId(null)}>
-              <ArrowLeft size={16} strokeWidth={1.75} /> Volver a la lista
+      <aside className="panel panel-user" aria-label={`Incidencia ${current.code}`}>
+        <header className="panel-head">
+          <button type="button" className="panel-back" onClick={() => setOpenId(null)}>
+            <ArrowLeft size={16} strokeWidth={1.75} /> Mis incidencias
+          </button>
+          <button type="button" className="icon-btn is-plain" onClick={onClose} aria-label="Cerrar"><X size={18} strokeWidth={1.75} /></button>
+        </header>
+        <div className="panel-body">
+          <section className="inc-detail-sec">
+            <span className="label">{current.code} · {categoryLabel(current.category)}</span>
+            <h3 className="inc-detail-title">{current.title}</h3>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <StatusTag value={current.status} />
+              {!mine && <span className="tag" style={{ '--c': 'var(--blue)' }}><Users size={12} strokeWidth={2} /> Te afecta</span>}
+            </div>
+            {current.description && <p>{current.description}</p>}
+            {current.photo && <img src={current.photo} alt="Foto adjunta" className="inc-detail-photo" />}
+          </section>
+          <section className="inc-detail-sec">
+            <dl className="kv">
+              <dt>Edificio</dt><dd>{building ? building.name : '—'}</dd>
+              <dt>Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd>
+              <dt>Fecha</dt><dd>{current.date}</dd>
+              <dt>Afectados</dt><dd>{current.affectedCount} {current.affectedCount === 1 ? 'persona' : 'personas'}</dd>
+            </dl>
+          </section>
+          <section className="inc-detail-sec">
+            <span className="label">Estado</span>
+            <ol className="timeline">
+              {STEPS.map((st, i) => (
+                <li key={st} className={i <= stepIndex ? 'is-done' : ''}>
+                  <span className="tl-dot" />
+                  <div>
+                    <strong>{STATUS[st].label}</strong>
+                    <span className="label">{i === 0 ? current.date : i <= stepIndex ? 'Actualizado' : 'Pendiente'}</span>
+                    {i === 1 && current.replies.length > 0 && i <= stepIndex + 1 && current.replies.map((r, k) => (
+                      <div key={k} className="reply">
+                        <strong style={{ fontSize: 12 }}>{r.author} · {r.date}</strong>
+                        <div>{r.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        <footer className="panel-foot">
+          {!mine && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                toggleAffected(current.id);
+                addToast(`Retirado tu +1 de ${current.code}.`, 'info');
+                setOpenId(null);
+              }}
+            >
+              Ya no me afecta
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => onLocate(current)}>
-              <Crosshair size={16} strokeWidth={1.75} /> Ver en el modelo
-            </button>
-          </>
-        }
-      >
-        <div className="sheet-section">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <StatusTag value={current.status} />
-            <PriorityTag value={current.userPriority} />
-            <span className="tag"><Users size={12} strokeWidth={2} /> {current.affectedCount} afectados</span>
-          </div>
-          {current.description && <p style={{ margin: '16px 0 0', fontSize: 14, lineHeight: 1.6, maxWidth: 720 }}>{current.description}</p>}
-        </div>
-        <div className="sheet-section" style={{ paddingTop: 0 }}>
-          <dl className="detail-grid">
-            <div><dt className="label">Categoría</dt><dd>{categoryLabel(current.category)}</dd></div>
-            <div><dt className="label">Edificio</dt><dd>{building ? building.name : '—'}</dd></div>
-            <div><dt className="label">Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd></div>
-            <div><dt className="label">Fecha</dt><dd>{current.date}</dd></div>
-            <div><dt className="label">Punto</dt><dd className="mono" style={{ fontWeight: 500 }}>{current.worldPos ? fmtCoord(current.worldPos) : '—'}</dd></div>
-            <div><dt className="label">Código</dt><dd className="mono">{current.code}</dd></div>
-          </dl>
-        </div>
-        {current.photo && (
-          <div className="sheet-section">
-            <span className="label">Fotografía</span>
-            <img src={current.photo} alt="Foto adjunta" style={{ display: 'block', marginTop: 10, maxWidth: '100%', maxHeight: 280, border: '1px solid var(--ink)' }} />
-          </div>
-        )}
-        <div className="sheet-section">
-          <h3 className="section-title"><span className="label">—</span>Seguimiento</h3>
-          <ol className="timeline">
-            {STEPS.map((st, i) => (
-              <li key={st} className={i <= stepIndex ? 'is-done' : ''}>
-                <span className="tl-dot" />
-                <div>
-                  <strong>{STATUS[st].label}</strong>
-                  <span className="label">{i === 0 ? current.date : i <= stepIndex ? 'Actualizado' : 'Pendiente'}</span>
-                  {i === 1 && current.replies.length > 0 && i <= stepIndex + 1 && current.replies.map((r, k) => (
-                    <div key={k} className="reply">
-                      <strong style={{ fontSize: 12 }}>{r.author} · {r.date}</strong>
-                      <div>{r.text}</div>
-                    </div>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </Sheet>
+          )}
+          <button type="button" className="btn btn-primary" onClick={() => onLocate(current)}>
+            <Crosshair size={16} strokeWidth={1.75} /> Ver en el modelo
+          </button>
+        </footer>
+      </aside>
     );
   }
 
   return (
-    <Sheet index="—" kicker="Seguimiento" title="Mis incidencias" onClose={onClose} size="sheet-tall">
-      <div className="sheet-section" style={{ paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
-        <div className="seg seg-fill" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'is-active' : ''} onClick={() => setTab('mine')}>
-            Reportadas · {mine.length}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'affected'} className={tab === 'affected' ? 'is-active' : ''} onClick={() => setTab('affected')}>
-            Me afectan · {affected.length}
-          </button>
-        </div>
+    <aside className="panel panel-user" aria-label="Mis incidencias">
+      <header className="panel-head">
+        <h2 className="panel-title">Mis incidencias</h2>
+        <button type="button" className="icon-btn is-plain" onClick={onClose} aria-label="Cerrar"><X size={18} strokeWidth={1.75} /></button>
+      </header>
+      <div className="panel-body">
+        {list.length === 0 ? (
+          <div className="empty">
+            <MapPin size={24} strokeWidth={1.5} color="#2563EB" />
+            <strong>Nada por aquí todavía</strong>
+            <span className="muted">Pulsa sobre el modelo para reportar una incidencia.</span>
+          </div>
+        ) : (
+          <ul className="inc-list">
+            {list.map((i) => (
+              <li key={i.id}>
+                <button type="button" className="inc-row" onClick={() => setOpenId(i.id)}>
+                  <span className="inc-row-code">
+                    {i.code}
+                    <StatusTag value={i.status} />
+                    {i.reporterId !== currentUserId && <span className="tag" style={{ '--c': 'var(--blue)' }}><Users size={11} strokeWidth={2} /> Te afecta</span>}
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    <span className="inc-row-title">{i.title}</span>
+                    <span className="inc-row-desc">{i.description || 'Sin descripción.'}</span>
+                  </span>
+                  <span className="inc-row-meta" />
+                  <ChevronRight size={18} strokeWidth={1.5} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {list.length === 0 ? (
-        <div className="empty">
-          <MapPin size={24} strokeWidth={1.5} color="#2563EB" />
-          <strong>Nada por aquí todavía</strong>
-          <span className="muted">Pulsa sobre el modelo 3D para reportar una incidencia.</span>
-        </div>
-      ) : (
-        <ul className="inc-list">
-          {list.map((i) => (
-            <li key={i.id}>
-              <button type="button" className="inc-row" onClick={() => setOpenId(i.id)}>
-                <span className="inc-row-code">
-                  {i.code}
-                  <span className="hide-lg" />
-                </span>
-                <span style={{ minWidth: 0 }}>
-                  <span className="inc-row-title">{i.title}</span>
-                  <span className="inc-row-desc">{i.description || 'Sin descripción.'}</span>
-                </span>
-                <span className="inc-row-meta">
-                  <StatusTag value={i.status} />
-                  <span className="label">{i.date}</span>
-                </span>
-                <ChevronRight size={18} strokeWidth={1.5} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Sheet>
+    </aside>
   );
 };
 
 // --------------------------------------------------------------------------
-// Vista principal del usuario: solo el modelo 3D
+// Vista principal del usuario: solo el modelo
+// El usuario solo ve en el modelo sus propias incidencias (las que ha
+// reportado y las que ha marcado como «me afecta»), nunca las del resto.
 // --------------------------------------------------------------------------
 export const StudentPortal = () => {
   const { incidents, studentBuildingId, buildingById, currentUserId } = useApp();
@@ -466,16 +422,19 @@ export const StudentPortal = () => {
   const [hasInteracted, setHasInteracted] = useState(false);
   const [draft, setDraft] = useState(null); // { worldPos, room }
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [quickId, setQuickId] = useState(null);
   const [mineOpen, setMineOpen] = useState(false);
-  const [mineInitial, setMineInitial] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [viewMode, setViewMode] = useState('3D');
 
-  const buildingIncidents = useMemo(
-    () => incidents.filter((i) => i.buildingId === building.id && i.status !== 'resuelta'),
-    [incidents, building.id]
+  const myList = useMemo(
+    () => incidents
+      .filter((i) => i.reporterId === currentUserId || i.hasAffectedMe)
+      .sort((a, b) => (a.status === 'resuelta') - (b.status === 'resuelta') || b.num - a.num),
+    [incidents, currentUserId]
   );
-  const mineCount = incidents.filter((i) => i.reporterId === currentUserId && i.status !== 'resuelta').length;
+  const myPins = myList.filter((i) => i.buildingId === building.id && i.status !== 'resuelta');
+  const mineCount = myList.filter((i) => i.status !== 'resuelta').length;
 
   const handleInteract = () => {
     if (!hasInteracted) {
@@ -488,7 +447,7 @@ export const StudentPortal = () => {
     if (sheetOpen) return;
     setSelectedId(null);
     setDraft(pick);
-    viewer.current && viewer.current.flyTo(pick.worldPos, { distance: 20, duration: 850 });
+    viewer.current && viewer.current.flyTo(pick.worldPos, { distance: 20, zoom: 3.4, duration: 850 });
     // Primero se ve el zoom sobre el punto y después se abre la ventana
     setTimeout(() => setSheetOpen(true), 820);
   };
@@ -498,22 +457,28 @@ export const StudentPortal = () => {
     setDraft(null);
   };
 
-  const nearby = draft
-    ? buildingIncidents.filter((i) => draft.room && i.roomId === draft.room.id)
+  // Para evitar duplicados se ofrecen las abiertas en la misma estancia (+1)
+  const nearby = draft && draft.room
+    ? incidents.filter((i) => i.buildingId === building.id && i.status !== 'resuelta' && i.roomId === draft.room.id && i.reporterId !== currentUserId)
     : [];
 
-  const quick = incidents.find((i) => i.id === quickId);
+  const openMine = (id = null) => {
+    setOpenId(id);
+    setMineOpen(true);
+  };
+
+  const isNarrow = () => window.matchMedia('(max-width: 640px)').matches;
 
   return (
-    <div className="app">
+    <div className={`app ${mineOpen ? 'has-panel' : ''}`}>
       <ThreeBimViewer
         ref={viewer}
-        incidents={buildingIncidents}
+        incidents={myPins}
         selectedIncidentId={selectedId}
         onSelectIncident={(inc) => {
           setSelectedId(inc.id);
-          viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 24 });
-          setQuickId(inc.id);
+          viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 24, offsetPx: isNarrow() ? 0 : 212 });
+          openMine(inc.id);
         }}
         pinColor={(inc) => PRIORITIES[inc.userPriority].color}
         pinLabel={(inc) => inc.num}
@@ -521,21 +486,22 @@ export const StudentPortal = () => {
         rooms={ROOMS}
         tempMarker={draft ? draft.worldPos : null}
         onInteract={handleInteract}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        allow2D
       />
 
       <LogoTab compact={compactLogo} onToggle={() => setCompactLogo((v) => !v)} />
 
       <div className="hud-tr">
-        <button type="button" className="hud-btn" onClick={() => { setMineInitial(null); setMineOpen(true); }}>
-          <ListChecks size={18} strokeWidth={1.75} />
-          <span className="hud-btn-text">Mis incidencias</span>
-          <span className="count">{mineCount}</span>
+        <button type="button" className={`hud-btn ${mineOpen ? 'is-active' : ''}`} onClick={() => (mineOpen ? setMineOpen(false) : openMine(null))} aria-expanded={mineOpen}>
+          Mis incidencias
+          <span className="hud-count">{mineCount}</span>
         </button>
         <ProfileMenu role="STUDENT" />
       </div>
 
       <div className="hud-building">
-        <span className="label">Edificio {building.code}</span>
         <strong>{building.name}</strong>
       </div>
 
@@ -555,23 +521,22 @@ export const StudentPortal = () => {
           onSubmitted={(inc) => setSelectedId(inc.id)}
           onShowMine={() => {
             closeSheet();
-            setMineInitial(null);
-            setMineOpen(true);
+            openMine(null);
           }}
         />
       )}
 
-      {quick && <IncidentQuickView incident={quick} onClose={() => setQuickId(null)} />}
-
       {mineOpen && (
-        <MyIncidents
-          initialId={mineInitial}
-          onClose={() => setMineOpen(false)}
+        <MyIncidentsPanel
+          list={myList}
+          openId={openId}
+          setOpenId={setOpenId}
+          onClose={() => { setMineOpen(false); setOpenId(null); }}
           onLocate={(inc) => {
-            setMineOpen(false);
+            if (isNarrow()) setMineOpen(false);
             if (inc.buildingId === building.id && inc.worldPos) {
               setSelectedId(inc.id);
-              setTimeout(() => viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 22 }), 60);
+              setTimeout(() => viewer.current && viewer.current.flyTo(inc.worldPos, { distance: 22, offsetPx: isNarrow() ? 0 : 212 }), 60);
             }
           }}
         />

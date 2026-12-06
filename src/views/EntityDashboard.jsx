@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Folder, Plus, Search, QrCode, Download, X, ExternalLink, UserCog, FileText, Box } from 'lucide-react';
+import { Folder, Plus, Search, QrCode, Download, X, ExternalLink, UserCog, FileText, Box, Check, Trash2, Pencil, Building2, HardHat, FolderPlus } from 'lucide-react';
 import { useApp, buildingUrl } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
 import { LogoTab, Spinner } from '../components/Logo';
@@ -21,42 +21,92 @@ const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // --------------------------------------------------------------------------
 // Formularios
 // --------------------------------------------------------------------------
-const FolderForm = ({ onClose }) => {
-  const { addFolder } = useApp();
-  const [name, setName] = useState('');
+// Selector múltiple de técnicos responsables
+const TechPicker = ({ value, onChange }) => {
+  const { architects } = useApp();
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <div className="pick-list" role="group" aria-label="Técnicos responsables">
+      {architects.map((a) => {
+        const on = value.includes(a.id);
+        return (
+          <button key={a.id} type="button" role="checkbox" aria-checked={on} className={`pick ${on ? 'is-on' : ''}`} onClick={() => toggle(a.id)}>
+            <span className="pick-box">{on && <Check size={12} strokeWidth={3} />}</span>
+            <span className="pick-text">
+              <strong>{a.name}</strong>
+              <span className="label">{a.role} · {a.college}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+const FolderForm = ({ folder = null, buildingCount = 0, onClose }) => {
+  const { addFolder, updateFolder, deleteFolder } = useApp();
+  const [name, setName] = useState(folder ? folder.name : '');
+  const editing = Boolean(folder);
+  const changed = name.trim() && (!editing || name.trim() !== folder.name);
   const submit = (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    addFolder(name);
+    if (!changed) return;
+    if (editing) updateFolder(folder.id, name);
+    else addFolder(name);
     onClose();
   };
   return (
-    <Sheet index="+" kicker="Nueva carpeta" title="Crear carpeta" onClose={onClose} size="sheet-sm"
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="submit" form="folder-form" className="btn btn-primary" disabled={!name.trim()}>Crear carpeta</button></>}
+    <Sheet index={editing ? 'Carpeta' : '+'} kicker={editing ? 'Editar carpeta' : 'Nueva carpeta'} title={editing ? folder.name : 'Crear carpeta'} onClose={onClose} size="sheet-sm"
+      footer={
+        <>
+          {editing && (
+            <button
+              type="button"
+              className="btn btn-quiet foot-left"
+              disabled={buildingCount > 0}
+              title={buildingCount > 0 ? 'Solo se pueden eliminar carpetas vacías' : 'Eliminar carpeta'}
+              onClick={() => { deleteFolder(folder.id); onClose(); }}
+            >
+              <Trash2 size={15} strokeWidth={1.75} /> Eliminar
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="submit" form="folder-form" className="btn btn-primary" disabled={!changed}>{editing ? 'Guardar' : 'Crear carpeta'}</button>
+        </>
+      }
     >
       <form id="folder-form" className="sheet-section" onSubmit={submit}>
         <div className="field">
           <label className="label" htmlFor="folder-name">Nombre</label>
           <input id="folder-name" className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ej. Escuela Politécnica" />
         </div>
+        {editing && (
+          <p className="muted" style={{ fontSize: 12.5, margin: '12px 0 0' }}>
+            {buildingCount > 0
+              ? `Contiene ${buildingCount} edificio${buildingCount === 1 ? '' : 's'}. Para eliminarla, primero tiene que quedar vacía.`
+              : 'La carpeta está vacía: puedes eliminarla.'}
+          </p>
+        )}
       </form>
     </Sheet>
   );
 };
 
 const BuildingForm = ({ folder, onClose }) => {
-  const { addBuilding, architects } = useApp();
-  const [form, setForm] = useState({ name: '', code: '', use: 'Docente', area: '', floors: 'PB + 1', year: '', architectId: '', modelName: '' });
+  const { addBuilding, folders } = useApp();
+  const [form, setForm] = useState({ name: '', code: '', use: 'Docente', area: '', floors: 'PB + 1', year: '', folderId: folder ? folder.id : folders[0]?.id || '', modelName: '' });
+  const [techs, setTechs] = useState([]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const valid = form.name.trim().length > 1;
+  const valid = form.name.trim().length > 1 && form.folderId;
+  const target = folders.find((f) => f.id === form.folderId);
   const submit = (e) => {
     e.preventDefault();
     if (!valid) return;
-    addBuilding({ ...form, folderId: folder.id, architectId: form.architectId || null });
+    addBuilding({ ...form, architectIds: techs });
     onClose();
   };
   return (
-    <Sheet index="+" kicker={`Alta en ${folder.name}`} title="Dar de alta edificio" onClose={onClose}
+    <Sheet index="+" kicker={target ? `Alta en ${target.name}` : 'Alta de edificio'} title="Dar de alta edificio" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="submit" form="building-form" className="btn btn-primary" disabled={!valid}>Dar de alta</button></>}
     >
       <form id="building-form" onSubmit={submit}>
@@ -74,16 +124,20 @@ const BuildingForm = ({ folder, onClose }) => {
               </select>
             </div>
             <div className="field">
-              <label className="label" htmlFor="bf-arch">Responsable técnico</label>
-              <select id="bf-arch" className="select" value={form.architectId} onChange={set('architectId')}>
-                <option value="">Sin asignar</option>
-                {architects.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.role}</option>)}
+              <label className="label" htmlFor="bf-folder">Carpeta</label>
+              <select id="bf-folder" className="select" value={form.folderId} onChange={set('folderId')}>
+                {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
             </div>
           </div>
         </section>
         <section className="sheet-section">
-          <h3 className="section-title"><span className="label">02</span>Datos físicos</h3>
+          <h3 className="section-title"><span className="label">02</span>Responsables técnicos</h3>
+          <TechPicker value={techs} onChange={setTechs} />
+          <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>Puedes asignar más de uno. Si falta alguien, dale de alta desde el botón +.</p>
+        </section>
+        <section className="sheet-section">
+          <h3 className="section-title"><span className="label">03</span>Datos físicos</h3>
           <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
             <div className="field"><label className="label" htmlFor="bf-area">Superficie (m²)</label><input id="bf-area" className="input" inputMode="numeric" value={form.area} onChange={set('area')} placeholder="0" /></div>
             <div className="field"><label className="label" htmlFor="bf-floors">Plantas</label><input id="bf-floors" className="input" value={form.floors} onChange={set('floors')} /></div>
@@ -91,7 +145,7 @@ const BuildingForm = ({ folder, onClose }) => {
           </div>
         </section>
         <section className="sheet-section">
-          <h3 className="section-title"><span className="label">03</span>Modelo 3D</h3>
+          <h3 className="section-title"><span className="label">04</span>Modelo 3D</h3>
           <label className="photo-drop">
             <input type="file" accept=".glb,.gltf,.ifc" onChange={(e) => setForm((f) => ({ ...f, modelName: e.target.files?.[0]?.name || '' }))} />
             <span className="photo-thumb"><span className="mono" style={{ fontSize: 10, color: 'var(--blue)' }}>GLB<br />IFC</span></span>
@@ -106,23 +160,79 @@ const BuildingForm = ({ folder, onClose }) => {
   );
 };
 
-const AssignSheet = ({ building, onClose }) => {
-  const { architects, assignArchitect } = useApp();
-  const [value, setValue] = useState(building.architectId || '');
+const TECH_ROLES = ['Arquitecto/a', 'Arquitecto/a técnico/a', 'Ingeniero/a de edificación', 'Ingeniero/a técnico/a industrial', 'Técnico/a de mantenimiento'];
+
+const TechForm = ({ folder, onClose }) => {
+  const { addArchitect, buildings } = useApp();
+  const [form, setForm] = useState({ name: '', role: TECH_ROLES[1], college: '', email: '', phone: '' });
+  const [buildingIds, setBuildingIds] = useState([]);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const valid = form.name.trim().length > 2;
+  const list = folder ? buildings.filter((b) => b.folderId === folder.id) : buildings;
+  const toggle = (id) => setBuildingIds((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+  const submit = (e) => {
+    e.preventDefault();
+    if (!valid) return;
+    addArchitect({ ...form, buildingIds });
+    onClose();
+  };
   return (
-    <Sheet index={building.code} kicker="Responsable técnico" title={building.name} onClose={onClose} size="sheet-sm"
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="button" className="btn btn-primary" disabled={!value} onClick={() => { assignArchitect(building.id, value); onClose(); }}>Asignar</button></>}
+    <Sheet index="+" kicker="Nuevo técnico" title="Dar de alta técnico" onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancelar</button><button type="submit" form="tech-form" className="btn btn-primary" disabled={!valid}>Dar de alta</button></>}
     >
-      <div className="sheet-section" role="radiogroup" aria-label="Arquitectos">
-        {architects.map((a) => (
-          <button key={a.id} type="button" role="radio" aria-checked={value === a.id}
-            className={`choice ${value === a.id ? 'is-active' : ''}`}
-            style={{ width: '100%', minHeight: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}
-            onClick={() => setValue(a.id)}
-          >
-            <span>{a.name}<span className="label" style={{ display: 'block', color: 'inherit', opacity: 0.75, marginTop: 2 }}>{a.role} · {a.college}</span></span>
-          </button>
-        ))}
+      <form id="tech-form" onSubmit={submit}>
+        <section className="sheet-section">
+          <h3 className="section-title"><span className="label">01</span>Datos del técnico</h3>
+          <div className="field-row" style={{ gridTemplateColumns: '2fr 1fr' }}>
+            <div className="field"><label className="label" htmlFor="tf-name">Nombre y apellidos</label><input id="tf-name" className="input" autoFocus value={form.name} onChange={set('name')} placeholder="Ej. Laura Pastor" /></div>
+            <div className="field"><label className="label" htmlFor="tf-college">Nº de colegiado</label><input id="tf-college" className="input" value={form.college} onChange={set('college')} placeholder="COAAT-A-0000" /></div>
+          </div>
+          <div className="field-row" style={{ marginTop: 14, gridTemplateColumns: '1fr 1fr 1fr' }}>
+            <div className="field">
+              <label className="label" htmlFor="tf-role">Perfil</label>
+              <select id="tf-role" className="select" value={form.role} onChange={set('role')}>
+                {TECH_ROLES.map((r) => <option key={r}>{r}</option>)}
+              </select>
+            </div>
+            <div className="field"><label className="label" htmlFor="tf-email">Correo</label><input id="tf-email" className="input" type="email" value={form.email} onChange={set('email')} placeholder="nombre@ua.es" /></div>
+            <div className="field"><label className="label" htmlFor="tf-phone">Teléfono</label><input id="tf-phone" className="input" inputMode="tel" value={form.phone} onChange={set('phone')} placeholder="600 000 000" /></div>
+          </div>
+        </section>
+        <section className="sheet-section">
+          <h3 className="section-title"><span className="label">02</span>Edificios asignados{folder ? ` · ${folder.name}` : ''}</h3>
+          <div className="pick-list pick-grid" role="group" aria-label="Edificios">
+            {list.map((b) => {
+              const on = buildingIds.includes(b.id);
+              return (
+                <button key={b.id} type="button" role="checkbox" aria-checked={on} className={`pick ${on ? 'is-on' : ''}`} onClick={() => toggle(b.id)}>
+                  <span className="pick-box">{on && <Check size={12} strokeWidth={3} />}</span>
+                  <span className="pick-text"><strong>{b.name}</strong><span className="label">Edificio {b.code}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>Opcional. Se suma a los responsables que ya tenga cada edificio.</p>
+        </section>
+      </form>
+    </Sheet>
+  );
+};
+
+const AssignSheet = ({ building, onClose }) => {
+  const { assignArchitects } = useApp();
+  const [value, setValue] = useState(building.architectIds || []);
+  return (
+    <Sheet index={building.code} kicker="Responsables técnicos" title={building.name} onClose={onClose} size="sheet-sm"
+      footer={
+        <>
+          <span className="foot-meta label">{value.length} seleccionado{value.length === 1 ? '' : 's'}</span>
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn-primary" onClick={() => { assignArchitects(building.id, value); onClose(); }}>Guardar</button>
+        </>
+      }
+    >
+      <div className="sheet-section">
+        <TechPicker value={value} onChange={setValue} />
       </div>
     </Sheet>
   );
@@ -298,7 +408,7 @@ const QrSheet = ({ building, onClose }) => {
 // Panel de edificio (con visor 3D / 2D)
 // --------------------------------------------------------------------------
 const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
-  const { incidents, architectName, setStudentBuildingId, setCurrentRole } = useApp();
+  const { incidents, architectNames, setStudentBuildingId, setCurrentRole } = useApp();
   const [mode, setMode] = useState('3D');
   const list = incidents.filter((i) => i.buildingId === building.id && i.status !== 'resuelta');
   useEffect(() => {
@@ -331,7 +441,7 @@ const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
         <div className="sheet-body">
           <div className="sheet-section">
             <dl className="detail-grid">
-              <div><dt className="label">Responsable</dt><dd>{architectName(building.architectId)}</dd></div>
+              <div><dt className="label">Responsables</dt><dd>{architectNames(building.architectIds)}</dd></div>
               <div><dt className="label">Incidencias abiertas</dt><dd className="mono">{stats.open}</dd></div>
               <div><dt className="label">Resueltas</dt><dd className="mono">{stats.resolved}</dd></div>
               <div><dt className="label">Superficie</dt><dd>{building.area ? `${building.area.toLocaleString('es-ES')} m²` : '—'}</dd></div>
@@ -340,7 +450,7 @@ const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
             </dl>
           </div>
           <div className="sheet-section" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={onAssign}><UserCog size={16} strokeWidth={1.75} /> Cambiar responsable</button>
+            <button type="button" className="btn" onClick={onAssign}><UserCog size={16} strokeWidth={1.75} /> Responsables</button>
             <button type="button" className="btn" onClick={onQr}><QrCode size={16} strokeWidth={1.75} /> Cartel QR</button>
             <button type="button" className="btn btn-quiet" onClick={() => { setStudentBuildingId(building.id); setCurrentRole('STUDENT'); }}>
               <ExternalLink size={16} strokeWidth={1.75} /> Abrir vista de usuario
@@ -356,7 +466,7 @@ const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
 // Tabla de edificios
 // --------------------------------------------------------------------------
 const BuildingTable = ({ rows, statsFor, showFolder, folderName, onOpen, onAssign, onQr }) => {
-  const { architectName } = useApp();
+  const { architectNames } = useApp();
   if (!rows.length) {
     return <div className="tbl-wrap"><div className="empty"><strong>Sin edificios</strong><span className="muted">Usa el botón + para dar de alta el primero.</span></div></div>;
   }
@@ -369,10 +479,9 @@ const BuildingTable = ({ rows, statsFor, showFolder, folderName, onOpen, onAssig
             <th>Código</th>
             <th>Edificio</th>
             {showFolder && <th>Carpeta</th>}
-            <th>Responsable</th>
+            <th>Responsables</th>
             <th className="num">Abiertas</th>
             <th className="num">Resueltas</th>
-            <th>Estado</th>
             <th>Cartel QR</th>
           </tr>
         </thead>
@@ -386,17 +495,12 @@ const BuildingTable = ({ rows, statsFor, showFolder, folderName, onOpen, onAssig
                 {showFolder && <td>{folderName(b.folderId)}</td>}
                 <td>
                   <span className="cell-action">
-                    {architectName(b.architectId)}
-                    <button type="button" className="link" onClick={stop(() => onAssign(b))}>Cambiar</button>
+                    <span className="tech-names">{architectNames(b.architectIds)}</span>
+                    <button type="button" className="link" onClick={stop(() => onAssign(b))}>Editar</button>
                   </span>
                 </td>
                 <td className="num" style={{ color: s.open > 5 ? 'var(--red)' : undefined }}>{s.open}</td>
                 <td className="num">{s.resolved}</td>
-                <td>
-                  <span className="tag" style={{ '--c': b.status === 'Operativo' ? 'var(--green)' : 'var(--amber)' }}>
-                    <span className="dot" style={{ '--c': b.status === 'Operativo' ? 'var(--green)' : 'var(--amber)' }} />{b.status}
-                  </span>
-                </td>
                 <td>
                   <button type="button" className="btn btn-sm" onClick={stop(() => onQr(b))}>
                     <QrCode size={14} strokeWidth={1.75} /> PDF / 3D
@@ -421,6 +525,15 @@ export const EntityDashboard = () => {
   const [modal, setModal] = useState(null); // { type, building? }
   const [drawerId, setDrawerId] = useState(null);
   const [compactLogo, setCompactLogo] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const addRef = React.useRef(null);
+
+  useEffect(() => {
+    if (!addOpen) return undefined;
+    const close = (e) => addRef.current && !addRef.current.contains(e.target) && setAddOpen(false);
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [addOpen]);
 
   const folder = folders.find((f) => f.id === folderId) || null;
   const folderName = (id) => folders.find((f) => f.id === id)?.name || '—';
@@ -441,7 +554,7 @@ export const EntityDashboard = () => {
   const searchBuildings = q ? buildings.filter(match) : [];
 
   const drawerBuilding = buildings.find((b) => b.id === drawerId);
-  const openModal = (type, building) => setModal({ type, building });
+  const openModal = (type, building = null, folderItem = null) => setModal({ type, building, folder: folderItem });
 
   return (
     <div className="app ent">
@@ -480,34 +593,55 @@ export const EntityDashboard = () => {
               </nav>
               <h1>{folder ? folder.name : <>Cartera de <em>edificios</em></>}</h1>
             </div>
-            <button
-              type="button"
-              className="add-btn"
-              onClick={() => openModal(folder ? 'building' : 'folder')}
-              aria-label={folder ? 'Dar de alta edificio' : 'Crear carpeta'}
-              title={folder ? 'Dar de alta edificio' : 'Crear carpeta'}
-            >
-              <Plus size={22} strokeWidth={1.75} />
-            </button>
+            <div className="add-wrap" ref={addRef}>
+              <button
+                type="button"
+                className={`add-btn ${addOpen ? 'is-open' : ''}`}
+                onClick={() => setAddOpen((v) => !v)}
+                aria-expanded={addOpen}
+                aria-haspopup="menu"
+                aria-label="Dar de alta"
+                title="Dar de alta"
+              >
+                <Plus size={22} strokeWidth={1.75} />
+              </button>
+              {addOpen && (
+                <div className="add-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setAddOpen(false); openModal('building'); }}>
+                    <Building2 size={16} strokeWidth={1.75} /> Dar de alta edificio
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setAddOpen(false); openModal('tech'); }}>
+                    <HardHat size={16} strokeWidth={1.75} /> Dar de alta técnico
+                  </button>
+                  {!folder && (
+                    <button type="button" role="menuitem" onClick={() => { setAddOpen(false); openModal('folder'); }}>
+                      <FolderPlus size={16} strokeWidth={1.75} /> Nueva carpeta
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {!folder && (
             <>
               {searchFolders.length > 0 && (
                 <div className="folders">
-                  {searchFolders.map((f, idx) => {
+                  {searchFolders.map((f) => {
                     const inFolder = buildings.filter((b) => b.folderId === f.id);
-                    const open = inFolder.reduce((sum, b) => sum + statsFor(b).open, 0);
                     return (
-                      <button key={f.id} type="button" className="folder" onClick={() => { setFolderId(f.id); setQuery(''); }}>
-                        <span className="folder-index">{String(idx + 1).padStart(2, '0')}</span>
-                        <Folder className="folder-icon" size={44} strokeWidth={1.25} />
-                        <span className="folder-name">{f.name}</span>
-                        <span className="folder-meta">
-                          <span>{inFolder.length} edificio{inFolder.length === 1 ? '' : 's'}</span>
-                          <span style={{ color: open ? 'var(--red)' : undefined }}>{open} abiertas</span>
-                        </span>
-                      </button>
+                      <div key={f.id} className="folder-wrap">
+                        <button type="button" className="folder" onClick={() => { setFolderId(f.id); setQuery(''); }}>
+                          <Folder className="folder-icon" size={44} strokeWidth={1.25} />
+                          <span className="folder-name">{f.name}</span>
+                          <span className="folder-meta">
+                            <span>{inFolder.length} edificio{inFolder.length === 1 ? '' : 's'}</span>
+                          </span>
+                        </button>
+                        <button type="button" className="folder-edit" onClick={() => openModal('editFolder', null, f)} aria-label={`Editar carpeta ${f.name}`} title="Editar carpeta">
+                          <Pencil size={14} strokeWidth={1.75} />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -540,7 +674,11 @@ export const EntityDashboard = () => {
       )}
 
       {modal?.type === 'folder' && <FolderForm onClose={() => setModal(null)} />}
-      {modal?.type === 'building' && folder && <BuildingForm folder={folder} onClose={() => setModal(null)} />}
+      {modal?.type === 'editFolder' && modal.folder && (
+        <FolderForm folder={modal.folder} buildingCount={buildings.filter((b) => b.folderId === modal.folder.id).length} onClose={() => setModal(null)} />
+      )}
+      {modal?.type === 'building' && <BuildingForm folder={folder} onClose={() => setModal(null)} />}
+      {modal?.type === 'tech' && <TechForm folder={folder} onClose={() => setModal(null)} />}
       {modal?.type === 'assign' && <AssignSheet building={modal.building} onClose={() => setModal(null)} />}
       {modal?.type === 'qr' && <QrSheet building={modal.building} onClose={() => setModal(null)} />}
     </div>

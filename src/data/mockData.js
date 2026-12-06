@@ -24,19 +24,20 @@ export const INITIAL_ARCHITECTS = [
   { id: 'arc4', name: 'Marcos Sanchís', role: 'Ingeniero técnico industrial', college: 'COGITI-A-5104' }
 ];
 
-const b = (id, folderId, code, name, use, architectId, floors, area, year, status = 'Operativo') => ({
-  id, folderId, code, name, use, architectId, floors, area, year, status,
+// architectIds: uno o varios responsables técnicos por edificio
+const b = (id, folderId, code, name, use, architectIds, floors, area, year, status = 'Operativo') => ({
+  id, folderId, code, name, use, architectIds: [].concat(architectIds), floors, area, year, status,
   model: 'GLB · Draco', modelUpdated: '28/11/2026'
 });
 
 export const INITIAL_BUILDINGS = [
-  b('b2', 'f1', '0024', 'Politécnica IV', 'Docente / Laboratorios', 'arc2', 'PB + 3', 12450, 2006),
+  b('b2', 'f1', '0024', 'Politécnica IV', 'Docente / Laboratorios', ['arc2', 'arc4'], 'PB + 3', 12450, 2006),
   b('b4', 'f1', '0005', 'Facultad de Ciencias I', 'Laboratorios', 'arc4', 'S-1 + PB + 2', 18600, 1994, 'En obras'),
   b('b7', 'f1', '0006', 'Facultad de Ciencias II', 'Docente', 'arc3', 'PB + 2', 9800, 1998),
   b('b8', 'f1', '0007', 'Facultad de Ciencias III', 'Investigación', 'arc4', 'PB + 3', 11200, 2004),
   b('b3', 'f1', '0012', 'Aulario II', 'Aulario', 'arc3', 'PB + 2', 8900, 2001),
   b('b6', 'f2', '0008', 'Germán Bernácer', 'Económicas y Empresariales', 'arc3', 'PB + 2', 9750, 1999),
-  b('b9', 'f2', '0009', 'Facultad de Económicas', 'Docente / Administrativo', 'arc1', 'PB + 3', 14300, 1997),
+  b('b9', 'f2', '0009', 'Facultad de Económicas', 'Docente / Administrativo', ['arc1', 'arc3'], 'PB + 3', 14300, 1997),
   b('b5', 'f2', '0011', 'Aulario I', 'Aulario', 'arc2', 'PB + 1', 7100, 1996),
   b('b1', 'f3', '0017', 'Biblioteca General', 'Biblioteca', 'arc1', 'S-1 + PB + 3', 15200, 1998),
   b('b10', 'f3', '0033', 'Biblioteca de Ciencias', 'Biblioteca / Sala de estudio', 'arc2', 'PB', 4300, 2009)
@@ -174,7 +175,7 @@ export const INITIAL_ROOM_NOTES = {
     sockets: '12',
     circuit: 'C2 / C3 · Cuadro CE-A14',
     hvac: 'Fancoil de techo FC-14 (2,8 kW)',
-    plumbing: '',
+    plumbing: '', waterPoints: '', drains: '', shutoff: '', pipes: '', hotWater: '',
     notes: 'Bajo la tarima discurre una canaleta con datos y corriente para la mesa del profesor.',
     points: [
       { id: 'p1', type: 'cuadro', label: 'CE-A14', pos: { x: -42.4, y: 1.4, z: -10.6 } },
@@ -191,6 +192,11 @@ export const INITIAL_ROOM_NOTES = {
     circuit: 'C1–C6 · Cuadro CE-L21',
     hvac: 'Extracción forzada + rejillas de impulsión',
     plumbing: 'Toma de agua y desagüe en cada bancada',
+    waterPoints: '8',
+    drains: '8 sifones de bancada + sumidero central',
+    shutoff: 'Llave general junto a la puerta norte (LL-L21)',
+    pipes: 'Multicapa PEX-AL-PEX Ø20 / desagüe PP',
+    hotWater: 'No',
     notes: '',
     points: [
       { id: 'p4', type: 'cuadro', label: 'CE-L21', pos: { x: 28.6, y: 1.4, z: -12.2 } },
