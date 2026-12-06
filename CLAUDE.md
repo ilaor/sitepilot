@@ -146,6 +146,8 @@ src/
   data/rooms.js              Estancias del modelo (rectángulos en coordenadas de mundo) + tipos de punto técnico
   lib/modelCache.js          Carga ÚNICA del GLB Draco compartida por todos los visores (+ progreso para la intro)
   lib/qrPdf.js               Generación del cartel QR A5 en PDF (qrcode + jsPDF con import diferido)
+  lib/plaque3d.js            Placa QR para impresión 3D multicolor: geometría por color + exportación 3MF y STL (zip)
+  components/PlaquePreview.jsx  Vista previa 3D orbitable de la placa
   components/ThreeBimViewer.jsx  Visor 3D/2D reutilizable (API imperativa flyTo/reset)
   components/Logo.jsx        ChevronMark (isotipo SVG), Spinner (preloader), LogoIntro, LogoTab
   components/ui.jsx          Sheet (ventana modal), ProfileMenu, PriorityTag, StatusTag, Semaforo, ToastStack, DemoSwitch
@@ -204,6 +206,13 @@ antiguo/                     Mockup anterior en HTML/JS plano (solo referencia, 
 * Botón **+** contextual: en la raíz crea carpeta; dentro de una carpeta da de alta un edificio (formulario: nombre, código, uso, responsable, superficie, plantas, año, modelo GLB/IFC opcional).
 * Dentro de la carpeta: tabla con Código, Edificio, Responsable (con «Cambiar»), Abiertas, Resueltas, Estado y **Cartel QR**.
 * **Cartel QR (PDF A5, 148 × 210 mm):** vista previa y descarga. Logo pequeño arriba a la izquierda, **QR protagonista en el centro** (enlace a la vista usuario de ese edificio, `?rol=usuario&edificio=<id>`, con el dominio desde el que se genera), cotas azules en las esquinas, una línea de instrucción y el nombre del edificio pequeño abajo a la derecha.
+* **Placa QR para impresión 3D** (pestaña «Placa 3D» de la misma ventana; el botón de la tabla dice «PDF / 3D»): la misma composición convertida en sólidos para colgarla en las entradas.
+  * **Tres piezas, una por color:** base blanca `#FFFFFF`; tinta `#0F172A` (módulos del QR, logo y nombre) y azul `#2563EB` (cotas, instrucción y código), las dos en relieve sobre la base.
+  * **Opciones:** tamaño A5 (148 × 210) o A6 (105 × 148), grosor de la base 3/4/5 mm, relieve 0,6/1/1,5 mm y 4 taladros Ø4,5 en las esquinas (opcionales). Módulo del QR: ~3 mm en A5 y ~2,1 mm en A6.
+  * **Descargas:** **3MF multicolor** (un objeto con las tres piezas ya separadas y con su color de material: en Bambu Studio, PrusaSlicer u Orca solo hay que asignar un filamento a cada pieza) y **STL por color** (zip con un STL por pieza, todas con el mismo origen, y un `LEEME.txt`).
+  * **Cómo se genera** (`plaque3d.js`, todo en el navegador): el QR sale de `QRCode.create` (un píxel por módulo); los textos (Plus Jakarta Sans 800) y el logo (`logo.png`) se rasterizan a 10 px/mm. Los bitmaps se vectorizan siguiendo los bordes de los píxeles y se extruyen con `ExtrudeGeometry`. Las esquinas donde dos píxeles se tocan en diagonal se separan una fracción de píxel, y cada vértice recibe un desplazamiento determinista de 0,0001 mm para que la triangulación no deje juntas en T. Resultado: mallas estancas (sin aristas abiertas ni no-manifold, orientación coherente), comprobado en 180 combinaciones. El QR renderizado desde la geometría se lee correctamente.
+  * Unidades en mm; la placa está en el plano XY y el relieve crece en +Z.
+  * Igual que el PDF, el QR usa el dominio desde el que se genera: hay que descargar las placas desde la web desplegada, no desde local.
 * Pulsar una fila abre un panel lateral con el visor del edificio (3D/2D), sus datos y accesos a cambiar responsable, cartel QR y abrir la vista usuario.
 * La búsqueda filtra carpetas y, si hay texto, muestra también los edificios coincidentes de todas las carpetas.
 

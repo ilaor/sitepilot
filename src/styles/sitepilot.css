@@ -2570,3 +2570,110 @@ body:has(.drawer) .demo-switch {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Placa QR para impresión 3D */
+.qr-mode {
+  padding-bottom: 0;
+}
+.qr-mode + .sheet-section {
+  border-top: 0;
+}
+.plaque {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.plaque-stage {
+  position: relative;
+  height: 440px;
+  border: 1px solid var(--ink);
+  background: var(--paper-2, #f8fafc);
+}
+.plaque-view {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+.plaque-view:active {
+  cursor: grabbing;
+}
+.plaque-view canvas {
+  display: block;
+}
+.plaque-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.plaque-dims {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-size: 11px;
+  color: var(--blue);
+  pointer-events: none;
+}
+.plaque-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.plaque-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plaque-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ink);
+}
+.plaque-parts li {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.plaque-parts li + li {
+  border-top: 1px solid var(--line);
+}
+.plaque-parts i {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ink);
+}
+.plaque-parts span {
+  justify-self: end;
+  font-size: 11px;
+  color: var(--blue);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.plaque-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(15, 23, 42, 0.7);
+}
+.plaque-url {
+  margin: 0;
+  font-size: 11px;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .plaque {
+    grid-template-columns: 1fr;
+  }
+  .plaque-stage {
+    height: 340px;
+  }
+}
