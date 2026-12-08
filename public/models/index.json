@@ -1,0 +1,128 @@
+[
+ {
+  "code": "0007",
+  "name": "FACULTAD DE CIENCIAS II",
+  "floors": 5,
+  "area": 14027
+ },
+ {
+  "code": "0008",
+  "name": "FACULTAD DE CIENCIAS I",
+  "floors": 5,
+  "area": 6095
+ },
+ {
+  "code": "0011",
+  "name": "FACULTAD DE DERECHO",
+  "floors": 4,
+  "area": 19789
+ },
+ {
+  "code": "0016",
+  "name": "ESCUELA POLITÉCNICA SUPERIOR I",
+  "floors": 3,
+  "area": 3818
+ },
+ {
+  "code": "0018",
+  "name": "FACULTAD DE FILOSOFÍA Y LETRAS III",
+  "floors": 4,
+  "area": 5216
+ },
+ {
+  "code": "0019",
+  "name": "FACULTAD DE FILOSOFÍA Y LETRAS II",
+  "floors": 4,
+  "area": 5975
+ },
+ {
+  "code": "0020",
+  "name": "FACULTAD DE FILOSOFÍA Y LETRAS I",
+  "floors": 4,
+  "area": 4913
+ },
+ {
+  "code": "0025",
+  "name": "AULARIO GENERAL I",
+  "floors": 5,
+  "area": 22420
+ },
+ {
+  "code": "0026",
+  "name": "FACULTAD DE CIENCIAS DE LA SALUD",
+  "floors": 2,
+  "area": 2278
+ },
+ {
+  "code": "0027",
+  "name": "TORRE DE CONTROL",
+  "floors": 5,
+  "area": 1008
+ },
+ {
+  "code": "0028",
+  "name": "RECTORADO Y SERVICIOS GENERALES",
+  "floors": 3,
+  "area": 11171
+ },
+ {
+  "code": "0030",
+  "name": "AULARIO GENERAL II",
+  "floors": 4,
+  "area": 15689
+ },
+ {
+  "code": "0031",
+  "name": "FACULTAD DE CIENCIAS ECONÓMICAS Y EMPRESARIALES",
+  "floors": 4,
+  "area": 9439
+ },
+ {
+  "code": "0033",
+  "name": "BIBLIOTECA GENERAL",
+  "floors": 4,
+  "area": 18168
+ },
+ {
+  "code": "0034",
+  "name": "CIENCIAS SOCIALES",
+  "floors": 4,
+  "area": 8288
+ },
+ {
+  "code": "0036",
+  "name": "EDIFICIO \"GERMÁN BERNÁCER\"",
+  "floors": 3,
+  "area": 7032
+ },
+ {
+  "code": "0038",
+  "name": "ESCUELA UNIVERSITARIA DE ÓPTICA Y OPTOMETRÍA",
+  "floors": 4,
+  "area": 8151
+ },
+ {
+  "code": "0039",
+  "name": "ESCUELA POLITÉCNICA SUPERIOR IV",
+  "floors": 4,
+  "area": 12211
+ },
+ {
+  "code": "0040",
+  "name": "MUSEO DE LA UNIVERSIDAD DE ALICANTE",
+  "floors": 3,
+  "area": 10999
+ },
+ {
+  "code": "0041",
+  "name": "FACULTAD DE CIENCIAS VI : AULARIO",
+  "floors": 3,
+  "area": 7510
+ },
+ {
+  "code": "0702",
+  "name": "FACULTAD DE EDUCACIÓN",
+  "floors": 3,
+  "area": 14285
+ }
+]

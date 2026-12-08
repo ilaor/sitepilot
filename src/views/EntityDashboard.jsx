@@ -4,8 +4,8 @@ import { useApp, buildingUrl } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
 import { LogoTab, Spinner } from '../components/Logo';
 import { Sheet, ProfileMenu } from '../components/ui';
-import { ENTITY, PRIORITIES } from '../data/mockData';
-import { ROOMS } from '../data/rooms';
+import { ENTITY, PRIORITIES, ALL_FOLDER } from '../data/mockData';
+import { useSite } from '../data/sites';
 import { downloadBuildingQr, qrDataUrl } from '../lib/qrPdf';
 import { PlaquePreview } from '../components/PlaquePreview';
 import {
@@ -14,7 +14,11 @@ import {
 } from '../lib/plaque3d';
 
 // Histórico simulado por edificio (abiertas, resueltas) que se suma a las incidencias vivas
-const SEED = { b4: [6, 14], b7: [2, 11], b8: [3, 9], b3: [5, 18], b6: [8, 19], b9: [4, 21], b5: [4, 15], b1: [7, 24], b10: [1, 6] };
+const SEED = {
+  b0007: [6, 14], b0008: [2, 11], b0011: [5, 23], b0018: [1, 7], b0019: [2, 9], b0020: [3, 8], b0026: [1, 4],
+  b0031: [4, 21], b0034: [3, 12], b0702: [2, 10], b0016: [2, 6], b0039: [7, 24], b0038: [1, 5], b0025: [8, 31],
+  b0030: [5, 18], b0041: [2, 9], b0028: [3, 15], b0036: [2, 8], b0027: [0, 2], b0040: [1, 3]
+};
 
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -410,6 +414,7 @@ const QrSheet = ({ building, onClose }) => {
 const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
   const { incidents, architectNames, setStudentBuildingId, setCurrentRole } = useApp();
   const [mode, setMode] = useState('3D');
+  const site = useSite(building);
   const list = incidents.filter((i) => i.buildingId === building.id && i.status !== 'resuelta');
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -429,14 +434,19 @@ const BuildingDrawer = ({ building, stats, onClose, onAssign, onQr }) => {
           <button type="button" className="icon-btn is-plain" onClick={onClose} aria-label="Cerrar"><X size={18} strokeWidth={1.75} /></button>
         </header>
         <div className="drawer-stage">
-          <ThreeBimViewer
-            incidents={list}
-            pinColor={(i) => PRIORITIES[i.userPriority].color}
-            rooms={ROOMS}
-            viewMode={mode}
-            onViewModeChange={setMode}
-            allow2D
-          />
+          {site ? (
+            <ThreeBimViewer
+              site={site}
+              incidents={list}
+              pinColor={(i) => PRIORITIES[i.userPriority].color}
+              rooms={site.rooms}
+              viewMode={mode}
+              onViewModeChange={setMode}
+              allow2D
+            />
+          ) : (
+            <div className="vw-loading"><Spinner size={36} /></div>
+          )}
         </div>
         <div className="sheet-body">
           <div className="sheet-section">
@@ -519,7 +529,7 @@ const BuildingTable = ({ rows, statsFor, showFolder, folderName, onOpen, onAssig
 // Vista principal de la entidad
 // --------------------------------------------------------------------------
 export const EntityDashboard = () => {
-  const { folders, buildings, incidents } = useApp();
+  const { folders, buildings, incidents, apiMode } = useApp();
   const [folderId, setFolderId] = useState(null);
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState(null); // { type, building? }
@@ -535,22 +545,24 @@ export const EntityDashboard = () => {
     return () => document.removeEventListener('pointerdown', close);
   }, [addOpen]);
 
-  const folder = folders.find((f) => f.id === folderId) || null;
+  const folder = folderId === ALL_FOLDER.id ? ALL_FOLDER : folders.find((f) => f.id === folderId) || null;
+  const realFolder = folder && !folder.virtual ? folder : null;
   const folderName = (id) => folders.find((f) => f.id === id)?.name || '—';
 
   const statsFor = useMemo(() => (b) => {
     const live = incidents.filter((i) => i.buildingId === b.id);
-    const seed = SEED[b.id] || [0, 0];
+    // El histórico simulado solo se suma en modo demo
+    const seed = (!apiMode && SEED[b.id]) || [0, 0];
     return {
       open: seed[0] + live.filter((i) => i.status !== 'resuelta').length,
       resolved: seed[1] + live.filter((i) => i.status === 'resuelta').length
     };
-  }, [incidents]);
+  }, [incidents, apiMode]);
 
   const q = norm(query.trim());
   const match = (b) => !q || norm(`${b.name} ${b.code} ${b.use}`).includes(q);
-  const folderRows = folder ? buildings.filter((b) => b.folderId === folder.id && match(b)) : [];
-  const searchFolders = folders.filter((f) => !q || norm(f.name).includes(q));
+  const folderRows = folder ? buildings.filter((b) => (folder.virtual || b.folderId === folder.id) && match(b)) : [];
+  const searchFolders = [ALL_FOLDER, ...folders].filter((f) => !q || norm(f.name).includes(q));
   const searchBuildings = q ? buildings.filter(match) : [];
 
   const drawerBuilding = buildings.find((b) => b.id === drawerId);
@@ -628,9 +640,9 @@ export const EntityDashboard = () => {
               {searchFolders.length > 0 && (
                 <div className="folders">
                   {searchFolders.map((f) => {
-                    const inFolder = buildings.filter((b) => b.folderId === f.id);
+                    const inFolder = f.virtual ? buildings : buildings.filter((b) => b.folderId === f.id);
                     return (
-                      <div key={f.id} className="folder-wrap">
+                      <div key={f.id} className={`folder-wrap ${f.virtual ? 'is-all' : ''}`}>
                         <button type="button" className="folder" onClick={() => { setFolderId(f.id); setQuery(''); }}>
                           <Folder className="folder-icon" size={44} strokeWidth={1.25} />
                           <span className="folder-name">{f.name}</span>
@@ -638,9 +650,11 @@ export const EntityDashboard = () => {
                             <span>{inFolder.length} edificio{inFolder.length === 1 ? '' : 's'}</span>
                           </span>
                         </button>
-                        <button type="button" className="folder-edit" onClick={() => openModal('editFolder', null, f)} aria-label={`Editar carpeta ${f.name}`} title="Editar carpeta">
-                          <Pencil size={14} strokeWidth={1.75} />
-                        </button>
+                        {!f.virtual && (
+                          <button type="button" className="folder-edit" onClick={() => openModal('editFolder', null, f)} aria-label={`Editar carpeta ${f.name}`} title="Editar carpeta">
+                            <Pencil size={14} strokeWidth={1.75} />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -657,7 +671,7 @@ export const EntityDashboard = () => {
           )}
 
           {folder && (
-            <BuildingTable rows={folderRows} statsFor={statsFor} folderName={folderName}
+            <BuildingTable rows={folderRows} statsFor={statsFor} showFolder={folder.virtual} folderName={folderName}
               onOpen={(b) => setDrawerId(b.id)} onAssign={(b) => openModal('assign', b)} onQr={(b) => openModal('qr', b)} />
           )}
         </div>
@@ -677,8 +691,8 @@ export const EntityDashboard = () => {
       {modal?.type === 'editFolder' && modal.folder && (
         <FolderForm folder={modal.folder} buildingCount={buildings.filter((b) => b.folderId === modal.folder.id).length} onClose={() => setModal(null)} />
       )}
-      {modal?.type === 'building' && <BuildingForm folder={folder} onClose={() => setModal(null)} />}
-      {modal?.type === 'tech' && <TechForm folder={folder} onClose={() => setModal(null)} />}
+      {modal?.type === 'building' && <BuildingForm folder={realFolder} onClose={() => setModal(null)} />}
+      {modal?.type === 'tech' && <TechForm folder={realFolder} onClose={() => setModal(null)} />}
       {modal?.type === 'assign' && <AssignSheet building={modal.building} onClose={() => setModal(null)} />}
       {modal?.type === 'qr' && <QrSheet building={modal.building} onClose={() => setModal(null)} />}
     </div>

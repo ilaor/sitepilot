@@ -1,26 +1,41 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Plus, Minus, Scan, RotateCcw, RotateCw } from 'lucide-react';
+import { Plus, Minus, Scan } from 'lucide-react';
 import { loadModel } from '../lib/modelCache';
+import { BUA_SITE } from '../data/sites';
 import { Spinner } from './Logo';
 
-const ROOM_HEIGHT = 4.6;
 const BLUE = 0x2563eb;
-const CLICK_TOLERANCE = 6; // px: por encima se considera arrastre (órbita), no clic
+const CLICK_TOLERANCE = 6; // px: por encima se considera arrastre, no clic
+const ROOM_VOLUME = 2.6; // altura de los volúmenes de estancia (m)
 
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+// Rueda de un ratón (zoom) frente a desplazamiento con dos dedos en un trackpad (mover).
+// Chrome y Safari dan wheelDeltaY = -3 · deltaY solo en trackpads; Firefox usa líneas con ratón.
+const isTrackpadScroll = (e) => {
+  if (e.ctrlKey) return false; // pellizco en trackpad = zoom
+  if (e.wheelDeltaY) return e.wheelDeltaY === -3 * e.deltaY;
+  return e.deltaMode === 0;
+};
+
 /**
- * Visor 3D/2D del gemelo digital.
+ * Visor 3D/2D del gemelo digital, por plantas.
+ * - Navegación en ordenador: arrastrar = girar la cámara; dos dedos en el trackpad
+ *   (o botón derecho) = desplazarse; pellizco o rueda del ratón = zoom.
+ *   En móvil: un dedo gira y dos dedos desplazan y hacen zoom. En 2D arrastrar desplaza.
+ * - Plantas: en 3D se ven todas o la elegida con las de debajo; en 2D solo la elegida.
  * - Las marcas (incidencias, anotaciones técnicas, punto temporal) son nodos DOM
  *   cuya posición se recalcula en cada frame directamente sobre el elemento
  *   (sin re-render de React), por eso quedan ancladas al punto 3D sin desfase.
- * - Las habitaciones son volúmenes invisibles que se iluminan con hover/selección.
- * - El modo 2D usa una cámara ortográfica cenital sobre el mismo modelo.
+ * - Las estancias son volúmenes invisibles que se iluminan con hover/selección
+ *   (rectángulos en la demo BUA, polígonos reales en los edificios SIGUA).
+ * - site (data/sites.js) define el modelo, las plantas y las estancias del edificio.
  */
 export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   {
+    site = BUA_SITE,
     incidents = [],
     selectedIncidentId = null,
     onSelectIncident = null,
@@ -40,6 +55,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     onViewModeChange = null,
     allow2D = false,
     onInteract = null,
+    onLevelChange = null,
     showControls = true
   },
   ref
@@ -47,8 +63,6 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const tooltipRef = useRef(null);
-  const compassRef = useRef(null);
-  const padDrag = useRef(null);
   const markerEls = useRef(new Map());
   const markersRef = useRef([]);
   const s = useRef({}).current; // estado imperativo de three.js
@@ -56,10 +70,12 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hoveredRoomId, setHoveredRoomId] = useState(null);
+  // 'all' (solo 3D) o el id de una planta
+  const [level, setLevel] = useState(viewMode === '2D' ? site.ground.id : 'all');
 
   // Callbacks siempre frescos para los listeners creados una sola vez
   const cb = useRef({});
-  cb.current = { onInteract, onPick, roomsInteractive, rooms, viewMode };
+  cb.current = { onInteract, onPick, roomsInteractive, rooms, viewMode, level, site };
 
   // --------------------------------------------------------------------------
   // Inicialización de escena (una vez)
@@ -87,19 +103,22 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
 
-    // Navegación: arrastrar = desplazarse sobre el plano del suelo (como un mapa).
-    // Girar la cámara: botón derecho, dos dedos en móvil o la rueda de órbita.
+    // 3D: arrastrar gira; botón derecho (o Mayús + arrastrar) desplaza.
+    // Móvil: un dedo gira, dos dedos desplazan y hacen zoom.
+    // La rueda / trackpad la gestiona onWheel (abajo), no OrbitControls.
     const controls3d = new OrbitControls(persp, canvas);
     controls3d.enableDamping = true;
     controls3d.dampingFactor = 0.08;
     controls3d.screenSpacePanning = false;
-    controls3d.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-    controls3d.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    controls3d.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls3d.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    controls3d.rotateSpeed = 0.7;
     controls3d.panSpeed = 1.1;
     controls3d.maxPolarAngle = Math.PI / 2 - 0.05;
     controls3d.minDistance = 8;
     controls3d.maxDistance = 420;
 
+    // 2D: plano cenital; arrastrar desplaza, sin giro.
     const controls2d = new OrbitControls(ortho, canvas);
     controls2d.enableRotate = false;
     controls2d.enableDamping = true;
@@ -131,25 +150,25 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     fill.position.set(-80, 60, -60);
     scene.add(fill);
 
-    // Suelo (blanco, recibe clics) + retícula de plano
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(1200, 1200),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.name = 'floor';
-    scene.add(floor);
+    // Terreno (blanco, recibe clics fuera del edificio) + retícula de plano.
+    // Quedan un poco por debajo del suelo de la planta baja, que tapa la retícula.
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.06;
+    ground.name = 'ground';
+    scene.add(ground);
 
     const grid = new THREE.GridHelper(600, 120, 0x9db6f2, 0xdfe8fc);
-    grid.position.y = 0.02;
+    grid.position.y = -0.03;
     scene.add(grid);
 
     const roomGroup = new THREE.Group();
     scene.add(roomGroup);
 
     Object.assign(s, {
-      scene, persp, ortho, renderer, controls3d, controls2d, floor, roomGroup,
+      scene, persp, ortho, renderer, controls3d, controls2d, ground, grid, roomGroup,
       camera: persp, controls: controls3d, model: null, box: null, tween: null,
+      levelVisible: () => true, // índice de planta -> visible (lo fija applyLevel)
       roomMeshes: new Map(), raycaster: new THREE.Raycaster(), tmp: new THREE.Vector3()
     });
     if (import.meta.env.DEV) window.__sp = s;
@@ -158,7 +177,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       const w = container.clientWidth || 1;
       const h = container.clientHeight || 1;
       const aspect = w / h;
-      const size = s.box ? s.box.getSize(new THREE.Vector3()) : new THREE.Vector3(150, 5, 60);
+      const size = s.box ? s.box.getSize(new THREE.Vector3()) : new THREE.Vector3(130, 15, 70);
       let halfW = (size.x / 2) * 1.12;
       let halfH = (size.z / 2) * 1.12;
       if (halfW / halfH > aspect) halfH = halfW / aspect;
@@ -168,20 +187,36 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     };
 
     s.homeView = () => {
-      const size = s.box ? s.box.getSize(new THREE.Vector3()) : new THREE.Vector3(150, 5, 60);
       const aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
-      const vfov = THREE.MathUtils.degToRad(persp.fov);
-      const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-      if (aspect < 0.9) {
-        // Pantalla vertical (móvil): mirar a lo largo del eje largo del edificio
-        const dist = Math.max((size.z / 2) / Math.tan(hfov / 2), (size.x * 0.42) / Math.tan(vfov / 2)) * 1.3;
-        const dir = new THREE.Vector3(0.82, 0.95, 0.32).normalize();
-        return { pos: dir.multiplyScalar(dist), target: new THREE.Vector3(0, 0, 0) };
+      const box = s.box || new THREE.Box3(new THREE.Vector3(-65, 0, -35), new THREE.Vector3(65, 15, 35));
+      const target = box.getCenter(new THREE.Vector3());
+      target.y = 0;
+      // Vertical (móvil): mirar a lo largo del eje largo del edificio
+      const dir = (aspect < 0.9 ? new THREE.Vector3(0.82, 0.95, 0.32) : new THREE.Vector3(0.3, 0.78, 0.55)).normalize();
+      // Distancia mínima a la que las 8 esquinas de la caja caben en pantalla
+      // (con margen para la barra superior y los controles)
+      const margin = aspect < 0.9 ? 0.86 : 0.8;
+      const cam = new THREE.PerspectiveCamera(persp.fov, aspect, 0.1, 5000);
+      const corners = [];
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+      const fits = (d) => {
+        cam.position.copy(target).addScaledVector(dir, d);
+        cam.lookAt(target);
+        cam.updateMatrixWorld();
+        const v = new THREE.Vector3();
+        return corners.every((c) => {
+          v.copy(c).project(cam);
+          return Math.abs(v.x) <= margin && Math.abs(v.y) <= margin && v.z < 1;
+        });
+      };
+      let lo = 5;
+      let hi = 2000;
+      for (let i = 0; i < 28; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) hi = mid;
+        else lo = mid;
       }
-      const radius = Math.max(size.x, size.z) / 2;
-      const dist = Math.max(radius / Math.tan(hfov / 2), (size.z * 0.9) / Math.tan(vfov / 2)) * 0.8;
-      const dir = new THREE.Vector3(0.38, 0.72, 0.58).normalize();
-      return { pos: dir.multiplyScalar(dist), target: new THREE.Vector3(0, 0, 0) };
+      return { pos: target.clone().addScaledVector(dir, hi), target };
     };
 
     s.applyHome = () => {
@@ -200,23 +235,79 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     s.fitOrtho = fitOrtho;
     s.applyHome();
 
-    loadModel()
-      .then(({ scene: shared, box }) => {
-        if (disposed) return;
-        const model = shared.clone();
-        scene.add(model);
-        s.model = model;
-        s.box = box.clone();
-        s.applyHome();
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.warn('No se pudo cargar el modelo', err);
-        if (!disposed) {
-          setFailed(true);
-          setLoading(false);
+    // ------------------------------------------------------------------------
+    // Rueda / trackpad: dos dedos desplazan, pellizco y rueda de ratón hacen zoom
+    // ------------------------------------------------------------------------
+    const ray = new THREE.Raycaster();
+    const pointOnPlane = (e, y) => {
+      const rect = container.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, s.camera);
+      const hit = new THREE.Vector3();
+      return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), hit) ? hit : null;
+    };
+
+    const panBy = (dx, dy) => {
+      if (s.camera === ortho) {
+        const k = (ortho.right - ortho.left) / ortho.zoom / (container.clientWidth || 1);
+        ortho.position.x += dx * k;
+        ortho.position.z += dy * k;
+        controls2d.target.x += dx * k;
+        controls2d.target.z += dy * k;
+        return;
+      }
+      const target = controls3d.target;
+      const dist = persp.position.distanceTo(target);
+      const k = (2 * dist * Math.tan(THREE.MathUtils.degToRad(persp.fov) / 2)) / (container.clientHeight || 1);
+      const forward = target.clone().sub(persp.position).setY(0).normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const move = right.multiplyScalar(dx * k).add(forward.multiplyScalar(-dy * k));
+      target.add(move);
+      persp.position.add(move);
+    };
+
+    const zoomAt = (e, factor) => {
+      if (s.camera === ortho) {
+        const p = pointOnPlane(e, 0);
+        const next = THREE.MathUtils.clamp(ortho.zoom / factor, controls2d.minZoom, controls2d.maxZoom);
+        const f = ortho.zoom / next;
+        ortho.zoom = next;
+        ortho.updateProjectionMatrix();
+        if (p) {
+          ortho.position.x = p.x + (ortho.position.x - p.x) * f;
+          ortho.position.z = p.z + (ortho.position.z - p.z) * f;
+          controls2d.target.set(ortho.position.x, 0, ortho.position.z);
         }
-      });
+        return;
+      }
+      const target = controls3d.target;
+      const p = pointOnPlane(e, target.y) || target.clone();
+      const dist = persp.position.distanceTo(target);
+      const nextDist = THREE.MathUtils.clamp(dist * factor, controls3d.minDistance, controls3d.maxDistance);
+      const f = nextDist / dist;
+      persp.position.sub(p).multiplyScalar(f).add(p);
+      target.sub(p).multiplyScalar(f).add(p);
+    };
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // OrbitControls no debe hacer su propio zoom
+      markInteract();
+      if (isTrackpadScroll(e)) {
+        panBy(e.deltaX, e.deltaY);
+      } else if (e.ctrlKey) {
+        zoomAt(e, Math.exp(THREE.MathUtils.clamp(e.deltaY, -40, 40) * 0.012));
+      } else {
+        const lines = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        zoomAt(e, Math.pow(1.0015, THREE.MathUtils.clamp(lines, -240, 240)));
+      }
+    };
+    // En fase de captura sobre el contenedor: llega antes que el listener del canvas
+    container.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    // Safari: el pellizco del trackpad llega como gesture*, no como wheel
+    const stopGesture = (e) => e.preventDefault();
+    container.addEventListener('gesturestart', stopGesture);
+    container.addEventListener('gesturechange', stopGesture);
 
     // Resize
     const ro = new ResizeObserver(() => {
@@ -269,10 +360,6 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
           s.camera.position.z += dz;
         }
       }
-      if (compassRef.current && s.camera === persp) {
-        const az = controls3d.getAzimuthalAngle();
-        compassRef.current.style.transform = `rotate(${(az * 180) / Math.PI}deg)`;
-      }
       renderer.render(scene, s.camera);
 
       const w = container.clientWidth;
@@ -282,7 +369,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
         const el = markerEls.current.get(m.key);
         if (!el) continue;
         v.set(m.pos.x, m.pos.y, m.pos.z).project(cam);
-        if (v.z > 1 || v.z < -1) {
+        if (v.z > 1 || v.z < -1 || !s.levelVisible(m.level, true)) {
           el.style.visibility = 'hidden';
           continue;
         }
@@ -299,6 +386,9 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      container.removeEventListener('wheel', onWheel, { capture: true });
+      container.removeEventListener('gesturestart', stopGesture);
+      container.removeEventListener('gesturechange', stopGesture);
       controls3d.dispose();
       controls2d.dispose();
       renderer.dispose();
@@ -313,7 +403,43 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   }, []);
 
   // --------------------------------------------------------------------------
-  // Cambio 3D <-> 2D
+  // Modelo del edificio (se recarga al cambiar de edificio)
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setFailed(false);
+    if (s.model) {
+      s.scene.remove(s.model);
+      s.model = null;
+    }
+    s.box = null;
+    setLevel(cb.current.viewMode === '2D' ? site.ground.id : 'all');
+    loadModel(site)
+      .then(({ scene: shared, box }) => {
+        if (cancelled) return;
+        const model = shared.clone();
+        s.scene.add(model);
+        s.model = model;
+        s.box = box.clone();
+        s.applyHome();
+        s.applyLevel && s.applyLevel();
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.warn('No se pudo cargar el modelo', err);
+        if (!cancelled) {
+          setFailed(true);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [site.url]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // --------------------------------------------------------------------------
+  // Cambio 3D <-> 2D (el plano 2D siempre muestra una sola planta)
   // --------------------------------------------------------------------------
   useEffect(() => {
     if (!s.persp) return;
@@ -323,11 +449,59 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     s.controls = is2D ? s.controls2d : s.controls3d;
     s.controls3d.enabled = !is2D;
     s.controls2d.enabled = is2D;
-    if (is2D) s.fitOrtho();
-  }, [viewMode]);
+    if (is2D) {
+      s.fitOrtho();
+      if (level === 'all') setLevel(site.ground.id);
+    }
+  }, [viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --------------------------------------------------------------------------
-  // Volúmenes de habitaciones
+  // Plantas visibles
+  // 3D 'all': todas · 3D planta: esa y las inferiores (sus marcas, solo las de esa)
+  // 2D: solo la planta elegida
+  // --------------------------------------------------------------------------
+  useEffect(() => {
+    s.applyLevel = () => {
+      const is2D = cb.current.viewMode === '2D';
+      const lv = cb.current.level;
+      const st = cb.current.site;
+      const sel = lv === 'all' ? null : st.levelById(lv).index;
+      s.levelVisible = (idx, forMarker = false) => {
+        if (sel === null) return true;
+        if (is2D || forMarker) return idx === sel;
+        return idx <= sel;
+      };
+      if (s.model) {
+        s.model.traverse((c) => {
+          if (c.isMesh && c.userData.level !== undefined) c.visible = s.levelVisible(c.userData.level);
+        });
+      }
+      // Sótanos: el terreno baja por debajo de la planta elegida para no taparla
+      const floorY = sel === null ? 0 : Math.min(0, st.levelById(lv).y);
+      s.ground.position.y = floorY - 0.36;
+      s.grid.position.y = floorY - 0.33;
+    };
+    s.applyLevel();
+    onLevelChange && onLevelChange(level);
+  }, [level, viewMode, site]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeLevel = (id) => {
+    setLevel(id);
+    onInteract && onInteract();
+    // Al elegir una planta, la cámara se coloca a su altura
+    if (s.persp && id !== 'all' && viewMode === '3D') {
+      const y = site.levelById(id).y;
+      const dy = y - s.controls3d.target.y;
+      s.tween = {
+        mode: '3D', start: performance.now(), dur: 500,
+        fromPos: s.persp.position.clone(), toPos: s.persp.position.clone().add(new THREE.Vector3(0, dy, 0)),
+        fromTarget: s.controls3d.target.clone(), toTarget: s.controls3d.target.clone().setY(y)
+      };
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // Volúmenes de habitaciones (a la cota de su planta)
   // --------------------------------------------------------------------------
   useEffect(() => {
     if (!s.roomGroup) return;
@@ -340,15 +514,24 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     s.roomMeshes.clear();
     rooms.forEach((room) => {
       const [x0, z0, x1, z1] = room.rect;
-      const w = Math.abs(x1 - x0);
-      const d = Math.abs(z1 - z0);
-      const geom = new THREE.BoxGeometry(w, ROOM_HEIGHT, d);
+      const lv = site.levelById(room.level);
+      let geom;
+      if (room.poly) {
+        // Polígono real de la estancia, extruido hacia arriba (forma en XY -> planta XZ)
+        const shapes = room.poly.map((ring) => new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))));
+        geom = new THREE.ExtrudeGeometry(shapes, { depth: ROOM_VOLUME, bevelEnabled: false });
+        geom.rotateX(-Math.PI / 2);
+      } else {
+        geom = new THREE.BoxGeometry(Math.abs(x1 - x0), ROOM_VOLUME, Math.abs(z1 - z0));
+        geom.translate((x0 + x1) / 2, ROOM_VOLUME / 2, (z0 + z1) / 2);
+      }
       const mesh = new THREE.Mesh(
         geom,
         new THREE.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0, depthWrite: false })
       );
-      mesh.position.set((x0 + x1) / 2, ROOM_HEIGHT / 2, (z0 + z1) / 2);
+      mesh.position.set(0, lv.y + 0.02, 0);
       mesh.userData.roomId = room.id;
+      mesh.userData.level = lv.index;
       mesh.renderOrder = 2;
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(geom),
@@ -357,16 +540,16 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       edges.position.copy(mesh.position);
       s.roomGroup.add(mesh);
       s.roomGroup.add(edges);
-      s.roomMeshes.set(room.id, { mesh, edges });
+      s.roomMeshes.set(room.id, { mesh, edges, level: lv.index });
     });
-  }, [rooms]);
+  }, [rooms, site]);
 
   useEffect(() => {
     s.roomMeshes &&
-      s.roomMeshes.forEach(({ mesh, edges }, id) => {
+      s.roomMeshes.forEach(({ mesh, edges, level: idx }, id) => {
         let fill = 0;
         let line = 0;
-        if (roomsInteractive) {
+        if (roomsInteractive && s.levelVisible(idx, true)) {
           if (documentedRoomIds.includes(id)) { fill = 0.04; line = 0.35; }
           if (id === hoveredRoomId) { fill = 0.12; line = 0.85; }
           if (id === selectedRoomId) { fill = 0.22; line = 1; }
@@ -376,25 +559,26 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
         mesh.visible = fill > 0;
         edges.visible = line > 0;
       });
-  }, [roomsInteractive, hoveredRoomId, selectedRoomId, documentedRoomIds, rooms]);
+  }, [roomsInteractive, hoveredRoomId, selectedRoomId, documentedRoomIds, rooms, level, viewMode]);
 
   useEffect(() => {
     if (!roomsInteractive) setHoveredRoomId(null);
   }, [roomsInteractive]);
 
   // --------------------------------------------------------------------------
-  // Lista de marcas proyectadas
+  // Lista de marcas proyectadas (cada una sabe su planta)
   // --------------------------------------------------------------------------
   useEffect(() => {
     const list = [];
+    const at = (pos) => site.levelOfY(pos.y).index;
     incidents.forEach((inc) => {
       if (!inc.worldPos) return;
-      list.push({ key: `inc:${inc.id}`, pos: inc.worldPos, boost: String(inc.id) === String(selectedIncidentId) ? 3000 : 1000 });
+      list.push({ key: `inc:${inc.id}`, pos: inc.worldPos, level: at(inc.worldPos), boost: String(inc.id) === String(selectedIncidentId) ? 3000 : 1000 });
     });
-    annotations.forEach((a) => list.push({ key: `ann:${a.id}`, pos: a.pos, boost: 500 }));
-    if (tempMarker) list.push({ key: 'tmp', pos: tempMarker, boost: 5000 });
+    annotations.forEach((a) => list.push({ key: `ann:${a.id}`, pos: a.pos, level: at(a.pos), boost: 500 }));
+    if (tempMarker) list.push({ key: 'tmp', pos: tempMarker, level: at(tempMarker), boost: 5000 });
     markersRef.current = list;
-  }, [incidents, annotations, tempMarker, selectedIncidentId]);
+  }, [incidents, annotations, tempMarker, selectedIncidentId, site]);
 
   const setMarkerEl = (key) => (el) => {
     if (el) {
@@ -414,11 +598,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     };
   };
 
-  const roomAt = (x, z) =>
-    cb.current.rooms.find((r) => {
-      const [x0, z0, x1, z1] = r.rect;
-      return x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && z >= Math.min(z0, z1) && z <= Math.max(z0, z1);
-    }) || null;
+  const roomAt = (x, z, levelId = cb.current.site.ground.id) => cb.current.site.roomAt(x, z, levelId);
 
   const pointerDown = useRef(null);
 
@@ -429,27 +609,39 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
   const handlePointerUp = (e) => {
     const start = pointerDown.current;
     pointerDown.current = null;
-    if (!start || !s.model) return;
+    if (!start || !s.model || e.button > 0) return;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_TOLERANCE) return;
     if (!cb.current.onPick) return;
 
     const { ndc, screen } = ndcFromEvent(e);
     s.raycaster.setFromCamera(ndc, s.camera);
-    const targets = [s.floor];
-    s.model.traverse((c) => c.isMesh && c.visible && !c.userData.ignorePick && targets.push(c));
+    const targets = [s.ground];
+    s.model.traverse((c) => c.isMesh && c.visible && c.userData.level !== undefined && targets.push(c));
     const hits = s.raycaster.intersectObjects(targets, false);
     if (!hits.length) return;
-    const p = hits[0].point;
-    const room = roomAt(p.x, p.z);
-    // Fuera de cualquier estancia y sobre el suelo exterior: ignorar
-    if (!room && hits[0].object === s.floor && s.box) {
+    const hit = hits[0];
+    const p = hit.point;
+    // Planta: la del objeto tocado; sobre el terreno, la planta baja
+    const st = cb.current.site;
+    const lv = hit.object === s.ground ? st.ground : st.levels[hit.object.userData.level] || st.levelOfY(p.y);
+    let room = (hit.object.userData.roomId && st.roomById(hit.object.userData.roomId)) || roomAt(p.x, p.z, lv.id);
+    if (!room && s.roomMeshes.size) {
+      // Sobre un muro: la estancia cuyo volumen atraviesa el rayo
+      const vols = [];
+      s.roomMeshes.forEach(({ mesh, level: idx }) => s.levelVisible(idx, true) && vols.push(mesh));
+      const vh = s.raycaster.intersectObjects(vols, false)[0];
+      if (vh) room = st.roomById(vh.object.userData.roomId);
+    }
+    if (!room && hit.object === s.ground && s.box) {
       const b = s.box;
       if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z) return;
     }
     if (cb.current.onInteract) cb.current.onInteract();
     cb.current.onPick({
-      worldPos: { x: +p.x.toFixed(2), y: +Math.max(p.y, 0.05).toFixed(2), z: +p.z.toFixed(2) },
+      // El punto se guarda a ras del suelo de su planta (aunque se pinche un muro)
+      worldPos: { x: +p.x.toFixed(2), y: +(lv.y + 0.05).toFixed(2), z: +p.z.toFixed(2) },
       screenPos: screen,
+      level: lv,
       room
     });
   };
@@ -459,7 +651,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     const { ndc, screen } = ndcFromEvent(e);
     s.raycaster.setFromCamera(ndc, s.camera);
     const meshes = [];
-    s.roomMeshes.forEach(({ mesh }) => meshes.push(mesh));
+    s.roomMeshes.forEach(({ mesh, level: idx }) => s.levelVisible(idx, true) && meshes.push(mesh));
     // Los volúmenes ocultos también se testean: el raycast no depende de visible
     const hits = s.raycaster.intersectObjects(meshes, false);
     const id = hits.length ? hits[0].object.userData.roomId : null;
@@ -483,6 +675,9 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       return;
     }
     const home = s.homeView();
+    const y = level === 'all' ? 0 : site.levelById(level).y;
+    home.pos.y += y;
+    home.target.y = y;
     s.tween = {
       mode: '3D', start: performance.now(), dur: 800,
       fromPos: s.persp.position.clone(), toPos: home.pos,
@@ -494,6 +689,14 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
     // offsetPx: desplaza el punto a la izquierda del centro (p. ej. si hay un panel abierto a la derecha)
     flyTo(pos, { distance = 26, zoom = 3.2, duration = 900, offsetPx = 0 } = {}) {
       if (!s.persp || !pos) return;
+      // Se muestra la planta del punto (las de arriba lo taparían). Con «Todo»
+      // activo solo se mantiene si el punto ya está en la planta más alta.
+      const st = cb.current.site;
+      const lv = st.levelOfY(pos.y || 0);
+      const current = cb.current.level;
+      const isTop = lv.index === st.levels.length - 1;
+      const keep = current === lv.id || (cb.current.viewMode === '3D' && current === 'all' && isTop);
+      if (!keep) setLevel(lv.id);
       const target = new THREE.Vector3(pos.x, pos.y || 0, pos.z);
       const w = containerRef.current ? containerRef.current.clientWidth || 1 : 1;
       if (s.camera === s.ortho) {
@@ -522,51 +725,9 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       };
     },
     reset: resetView,
+    setLevel: (id) => setLevel(id),
     roomAt
   }));
-
-  // Giro de cámara alrededor del punto de mira (rueda de órbita)
-  const orbitBy = (dAzimuth, dPolar) => {
-    if (!s.persp || s.camera !== s.persp) return;
-    s.tween = null;
-    const target = s.controls3d.target;
-    const offset = s.persp.position.clone().sub(target);
-    const sph = new THREE.Spherical().setFromVector3(offset);
-    sph.theta -= dAzimuth;
-    sph.phi = THREE.MathUtils.clamp(sph.phi - dPolar, 0.08, s.controls3d.maxPolarAngle);
-    offset.setFromSpherical(sph);
-    s.persp.position.copy(target).add(offset);
-    s.persp.lookAt(target);
-  };
-
-  const padDown = (e) => {
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    padDrag.current = { x: e.clientX, y: e.clientY };
-    onInteract && onInteract();
-  };
-  const padMove = (e) => {
-    if (!padDrag.current) return;
-    const dx = e.clientX - padDrag.current.x;
-    const dy = e.clientY - padDrag.current.y;
-    padDrag.current = { x: e.clientX, y: e.clientY };
-    orbitBy(dx * 0.014, dy * 0.012);
-  };
-  const padUp = (e) => {
-    e.stopPropagation();
-    padDrag.current = null;
-  };
-  const stepRotate = (deg) => {
-    if (!s.persp || s.camera !== s.persp) return;
-    const target = s.controls3d.target.clone();
-    const offset = s.persp.position.clone().sub(target);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
-    s.tween = {
-      mode: '3D', start: performance.now(), dur: 450,
-      fromPos: s.persp.position.clone(), toPos: target.clone().add(offset),
-      fromTarget: target.clone(), toTarget: target
-    };
-  };
 
   const zoomBy = (factor) => {
     if (!s.persp) return;
@@ -583,6 +744,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
 
   const hoveredRoom = rooms.find((r) => r.id === hoveredRoomId);
   const stop = (e) => e.stopPropagation();
+  const levelOptions = [...(viewMode === '3D' ? [{ id: 'all', short: 'Todo', name: 'Todas las plantas' }] : []), ...[...site.levels].reverse()];
 
   return (
     <div
@@ -593,6 +755,7 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
       onPointerUp={handlePointerUp}
       onPointerMove={handlePointerMove}
       onPointerLeave={() => roomsInteractive && setHoveredRoomId(null)}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <canvas ref={canvasRef} className="vw-canvas" />
 
@@ -650,41 +813,37 @@ export const ThreeBimViewer = forwardRef(function ThreeBimViewer(
 
       {roomsInteractive && hoveredRoom && (
         <div ref={tooltipRef} className="vw-tooltip">
-          <span className="mono">{hoveredRoom.code}</span>
+          <span className="mono">{hoveredRoom.level} · {hoveredRoom.code}</span>
           <strong>{hoveredRoom.name}</strong>
         </div>
       )}
 
-      {showControls && !loading && (
+      {showControls && !loading && !failed && (
         <div className="vw-tools" onPointerDown={stop} onPointerUp={stop}>
+          <div className="seg seg-vertical seg-levels" role="group" aria-label="Planta">
+            {levelOptions.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                className={level === l.id ? 'is-active' : ''}
+                aria-pressed={level === l.id}
+                title={l.name}
+                onClick={() => changeLevel(l.id)}
+              >
+                {l.short}
+              </button>
+            ))}
+          </div>
           {allow2D && (
             <div className="seg seg-vertical" role="group" aria-label="Modo de vista">
               <button type="button" className={viewMode === '3D' ? 'is-active' : ''} onClick={() => onViewModeChange && onViewModeChange('3D')}>3D</button>
               <button type="button" className={viewMode === '2D' ? 'is-active' : ''} onClick={() => onViewModeChange && onViewModeChange('2D')}>2D</button>
             </div>
           )}
-          {viewMode === '3D' && (
-            <div className="orbit" title="Arrastra aquí para girar la cámara">
-              <div
-                className="orbit-pad"
-                role="slider"
-                aria-label="Girar la cámara: arrastra en horizontal para rodear el edificio y en vertical para inclinar"
-                onPointerDown={padDown}
-                onPointerMove={padMove}
-                onPointerUp={padUp}
-                onPointerCancel={padUp}
-              >
-                <span className="orbit-ring" />
-                <span ref={compassRef} className="orbit-needle"><i>N</i></span>
-              </div>
-              <button type="button" className="orbit-step" aria-label="Girar a la izquierda" onClick={() => stepRotate(-45)}><RotateCcw size={14} strokeWidth={1.75} /></button>
-              <button type="button" className="orbit-step" aria-label="Girar a la derecha" onClick={() => stepRotate(45)}><RotateCw size={14} strokeWidth={1.75} /></button>
-            </div>
-          )}
           <div className="tool-stack">
-            <button type="button" className="tool-btn" title="Acercar" onClick={() => zoomBy(0.8)}><Plus size={16} strokeWidth={1.75} /></button>
-            <button type="button" className="tool-btn" title="Alejar" onClick={() => zoomBy(1.25)}><Minus size={16} strokeWidth={1.75} /></button>
-            <button type="button" className="tool-btn" title="Encuadrar edificio" onClick={resetView}><Scan size={16} strokeWidth={1.75} /></button>
+            <button type="button" className="tool-btn" title="Acercar" aria-label="Acercar" onClick={() => zoomBy(0.8)}><Plus size={16} strokeWidth={1.75} /></button>
+            <button type="button" className="tool-btn" title="Alejar" aria-label="Alejar" onClick={() => zoomBy(1.25)}><Minus size={16} strokeWidth={1.75} /></button>
+            <button type="button" className="tool-btn" title="Encuadrar edificio" aria-label="Encuadrar edificio" onClick={resetView}><Scan size={16} strokeWidth={1.75} /></button>
           </div>
         </div>
       )}

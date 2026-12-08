@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Settings, Check, Info, AlertTriangle } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, Settings, Check, Info, AlertTriangle, LogIn, LogOut } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PRIORITIES, STATUS, USER_PROFILES } from '../data/mockData';
 
@@ -48,11 +49,51 @@ export const Sheet = ({ index, kicker, title, onClose, size = '', children, foot
 // --------------------------------------------------------------------------
 // Perfil: avatar que despliega hacia abajo los iconos (ajustes)
 // --------------------------------------------------------------------------
+// --------------------------------------------------------------------------
+// Inicio de sesión (entidad y técnicos). Sin sesión, la app sigue en modo demo.
+// --------------------------------------------------------------------------
+export const LoginSheet = ({ onClose }) => {
+  const { login } = useApp();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await login(email, password);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'No se ha podido iniciar sesión.');
+      setBusy(false);
+    }
+  };
+  // En portal: el selector de demo se oculta cuando hay una ventana abierta
+  return createPortal(
+    <Sheet index="00" kicker="Acceso" title="Iniciar sesión" size="sheet-sm" onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Seguir en modo demo</button><button type="submit" form="login-form" className="btn btn-primary" disabled={busy || !email || !password}>{busy ? 'Entrando…' : 'Entrar'}</button></>}
+    >
+      <form id="login-form" onSubmit={submit} className="sheet-section">
+        <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>Acceso para la entidad y los técnicos responsables. Los usuarios que llegan por el QR no necesitan cuenta.</p>
+        <div className="field"><label className="label" htmlFor="lg-email">Correo</label><input id="lg-email" className="input" type="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+        <div className="field" style={{ marginTop: 14 }}><label className="label" htmlFor="lg-pass">Contraseña</label><input id="lg-pass" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+        {error && <p role="alert" className="form-error">{error}</p>}
+      </form>
+    </Sheet>,
+    document.body
+  );
+};
+
 export const ProfileMenu = ({ role }) => {
-  const profile = USER_PROFILES[role];
+  const { addToast, apiMode, user, logout } = useApp();
+  const base = USER_PROFILES[role];
+  const profile = apiMode && user ? { ...base, name: user.nombre, detail: role === 'ENTITY' ? 'Entidad · sesión iniciada' : 'Técnico · sesión iniciada' } : base;
   const [open, setOpen] = useState(false);
   const [showCard, setShowCard] = useState(false);
-  const { addToast } = useApp();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const canLogin = role !== 'STUDENT';
   const wrap = useRef(null);
 
   useEffect(() => {
@@ -93,8 +134,24 @@ export const ProfileMenu = ({ role }) => {
             <Settings size={18} strokeWidth={1.75} />
             <span className="menu-label">Ajustes</span>
           </button>
+          {canLogin && (
+            <button
+              type="button"
+              role="menuitem"
+              className="tool-btn"
+              onClick={() => {
+                setOpen(false);
+                if (apiMode) logout();
+                else setLoginOpen(true);
+              }}
+            >
+              {apiMode ? <LogOut size={18} strokeWidth={1.75} /> : <LogIn size={18} strokeWidth={1.75} />}
+              <span className="menu-label">{apiMode ? 'Cerrar sesión' : 'Iniciar sesión'}</span>
+            </button>
+          )}
         </div>
       )}
+      {loginOpen && <LoginSheet onClose={() => setLoginOpen(false)} />}
     </div>
   );
 };
@@ -169,8 +226,10 @@ const ROLES = [
 ];
 
 export const DemoSwitch = () => {
-  const { currentRole, setCurrentRole, resetDemo } = useApp();
+  const { currentRole, setCurrentRole, resetDemo, apiMode } = useApp();
   const [open, setOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  if (apiMode) return null;
   return (
     <div className="demo-switch" aria-label="Cambiar vista de demo">
       <button type="button" className="demo-toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -192,6 +251,12 @@ export const DemoSwitch = () => {
           Reset
         </button>
       )}
+      {open && (
+        <button type="button" onClick={() => setLoginOpen(true)} title="Entrar con una cuenta real">
+          Acceder
+        </button>
+      )}
+      {loginOpen && <LoginSheet onClose={() => setLoginOpen(false)} />}
     </div>
   );
 };

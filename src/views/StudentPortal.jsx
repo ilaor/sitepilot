@@ -7,7 +7,8 @@ import { useApp } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
 import { LogoTab } from '../components/Logo';
 import { Sheet, ProfileMenu, PriorityTag, StatusTag } from '../components/ui';
-import { ROOMS, roomById } from '../data/rooms';
+import { useSite, BUA_SITE } from '../data/sites';
+import { Spinner } from '../components/Logo';
 import { CATEGORIES, PRIORITIES, STATUS, categoryLabel } from '../data/mockData';
 
 const CATEGORY_ICONS = {
@@ -21,44 +22,11 @@ const CATEGORY_ICONS = {
   otros: CircleHelp
 };
 
-const fmtCoord = (p) => `X ${p.x.toFixed(1)} · Z ${p.z.toFixed(1)}`;
-
-// Mini plano de situación (SVG) con las estancias y el punto marcado
-export const MiniMap = ({ point, roomId }) => (
-  <div className="minimap">
-    <svg viewBox="-77 -29 154 58" preserveAspectRatio="xMidYMid meet" aria-label="Situación en planta">
-      <rect x="-75.5" y="-28" width="151" height="56" fill="none" stroke="#0F172A" strokeWidth="0.5" />
-      {ROOMS.map((r) => {
-        const [x0, z0, x1, z1] = r.rect;
-        const active = r.id === roomId;
-        return (
-          <rect
-            key={r.id}
-            x={Math.min(x0, x1)}
-            y={Math.min(z0, z1)}
-            width={Math.abs(x1 - x0)}
-            height={Math.abs(z1 - z0)}
-            fill={active ? 'rgba(37,99,235,0.22)' : 'none'}
-            stroke={active ? '#2563EB' : 'rgba(37,99,235,0.45)'}
-            strokeWidth={active ? 0.6 : 0.3}
-          />
-        );
-      })}
-      {point && (
-        <g transform={`translate(${point.x} ${point.z})`}>
-          <line x1="-5" y1="0" x2="5" y2="0" stroke="#2563EB" strokeWidth="0.4" />
-          <line x1="0" y1="-5" x2="0" y2="5" stroke="#2563EB" strokeWidth="0.4" />
-          <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="#2563EB" />
-        </g>
-      )}
-    </svg>
-  </div>
-);
-
 // --------------------------------------------------------------------------
 // Alta de incidencia
 // --------------------------------------------------------------------------
 const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine }) => {
+  const site = useSite(building) || BUA_SITE;
   const { addIncident, toggleAffected, addToast } = useApp();
   const [category, setCategory] = useState('');
   const [title, setTitle] = useState('');
@@ -113,7 +81,7 @@ const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine
           <h3>Registrada correctamente</h3>
           <div className="success-code">
             <span>{created.code}</span>
-            <span>{room ? room.name : 'Planta baja'}</span>
+            <span>{room ? room.name : site.levelOfY(created.worldPos.y).name}</span>
           </div>
           <p className="muted">
             El equipo técnico de {building.name} ya la ve sobre el modelo 3D. Te avisaremos cuando cambie de estado.
@@ -137,10 +105,9 @@ const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine
       kicker="Nueva incidencia"
       title={room ? `Incidencia en ${room.name}` : 'Nueva incidencia'}
       onClose={onClose}
-      size="sheet-tall"
+      size="sheet-tall sheet-form"
       footer={
         <>
-          <span className="foot-meta label">{fmtCoord(point.worldPos)}</span>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button type="submit" form="report-form" className="btn btn-primary" disabled={submitting}>
             {submitting ? 'Enviando…' : 'Enviar incidencia'}
@@ -148,8 +115,34 @@ const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine
         </>
       }
     >
-      <div className="report-grid">
-        <form id="report-form" className="report-main" onSubmit={submit} noValidate>
+      <form id="report-form" onSubmit={submit} noValidate>
+          {nearby.length > 0 && (
+            <section className="sheet-section nearby">
+              <h3 className="section-title"><span className="label">00</span>Ya reportadas aquí</h3>
+              <p className="muted" style={{ fontSize: 13, margin: '0 0 10px' }}>Si es la misma, súmate en lugar de duplicarla.</p>
+              {nearby.map((n) => (
+                <div key={n.id} className="nearby-item">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span className="mono label">{n.code}</span>
+                    <PriorityTag value={n.userPriority} />
+                  </div>
+                  <strong>{n.title}</strong>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${n.hasAffectedMe ? 'btn-ink' : ''}`}
+                    onClick={() => {
+                      const on = toggleAffected(n.id);
+                      addToast(on ? `Sumado a ${n.code}. No hace falta duplicarla.` : `Retirado tu +1 de ${n.code}.`, on ? 'success' : 'info');
+                    }}
+                  >
+                    <Users size={14} strokeWidth={1.75} />
+                    {n.hasAffectedMe ? 'Te afecta' : '+1 Me afecta también'} · {n.affectedCount}
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+
           <section className="sheet-section">
             <h3 className="section-title"><span className="label">01</span>¿Qué ocurre?</h3>
             <div className="choice-grid" role="radiogroup" aria-label="Categoría">
@@ -233,54 +226,6 @@ const ReportSheet = ({ point, building, nearby, onClose, onSubmitted, onShowMine
             </label>
           </section>
         </form>
-
-        <aside className="report-aside">
-          <div className="loc-card">
-            <span className="label">01 / Ubicación detectada</span>
-            <dl>
-              <dt>Edificio</dt>
-              <dd>{building.name}</dd>
-              <dt>Planta</dt>
-              <dd>Planta baja</dd>
-              <dt>Estancia</dt>
-              <dd>{room ? `${room.name} · ${room.code}` : 'Zona común'}</dd>
-              <dt>Punto</dt>
-              <dd className="mono" style={{ fontWeight: 500 }}>{fmtCoord(point.worldPos)}</dd>
-            </dl>
-            <MiniMap point={point.worldPos} roomId={room && room.id} />
-          </div>
-
-          <div className="nearby">
-            <span className="label">Ya reportadas aquí</span>
-            {nearby.length === 0 ? (
-              <p className="muted" style={{ fontSize: 13, margin: '10px 0 0' }}>No hay incidencias abiertas en esta estancia.</p>
-            ) : (
-              <div style={{ marginTop: 10 }}>
-                {nearby.map((n) => (
-                  <div key={n.id} className="nearby-item">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <span className="mono label">{n.code}</span>
-                      <PriorityTag value={n.userPriority} />
-                    </div>
-                    <strong>{n.title}</strong>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${n.hasAffectedMe ? 'btn-ink' : ''}`}
-                      onClick={() => {
-                        const on = toggleAffected(n.id);
-                        addToast(on ? `Sumado a ${n.code}. No hace falta duplicarla.` : `Retirado tu +1 de ${n.code}.`, on ? 'success' : 'info');
-                      }}
-                    >
-                      <Users size={14} strokeWidth={1.75} />
-                      {n.hasAffectedMe ? 'Te afecta' : '+1 Me afecta también'} · {n.affectedCount}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
     </Sheet>
   );
 };
@@ -294,9 +239,10 @@ const STEPS = ['abierta', 'en_proceso', 'resuelta'];
 const MyIncidentsPanel = ({ list, openId, setOpenId, onClose, onLocate }) => {
   const { currentUserId, buildingById, toggleAffected, addToast } = useApp();
   const current = list.find((i) => i.id === openId) || null;
+  const site = useSite(current ? buildingById(current.buildingId) : null) || BUA_SITE;
 
   if (current) {
-    const room = roomById(current.roomId);
+    const room = site.roomById(current.roomId);
     const building = buildingById(current.buildingId);
     const stepIndex = STEPS.indexOf(current.status);
     const mine = current.reporterId === currentUserId;
@@ -322,6 +268,7 @@ const MyIncidentsPanel = ({ list, openId, setOpenId, onClose, onLocate }) => {
           <section className="inc-detail-sec">
             <dl className="kv">
               <dt>Edificio</dt><dd>{building ? building.name : '—'}</dd>
+              <dt>Planta</dt><dd>{site.levelOfY(current.worldPos ? current.worldPos.y : 0).name}</dd>
               <dt>Estancia</dt><dd>{room ? room.name : 'Zona común'}</dd>
               <dt>Fecha</dt><dd>{current.date}</dd>
               <dt>Afectados</dt><dd>{current.affectedCount} {current.affectedCount === 1 ? 'persona' : 'personas'}</dd>
@@ -417,6 +364,7 @@ const MyIncidentsPanel = ({ list, openId, setOpenId, onClose, onLocate }) => {
 export const StudentPortal = () => {
   const { incidents, studentBuildingId, buildingById, currentUserId } = useApp();
   const building = buildingById(studentBuildingId) || buildingById('b2');
+  const site = useSite(building);
   const viewer = useRef(null);
   const [compactLogo, setCompactLogo] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -447,7 +395,7 @@ export const StudentPortal = () => {
     if (sheetOpen) return;
     setSelectedId(null);
     setDraft(pick);
-    viewer.current && viewer.current.flyTo(pick.worldPos, { distance: 20, zoom: 3.4, duration: 850 });
+    viewer.current && viewer.current.flyTo(pick.worldPos, { distance: 26, zoom: 2.2, duration: 850 });
     // Primero se ve el zoom sobre el punto y después se abre la ventana
     setTimeout(() => setSheetOpen(true), 820);
   };
@@ -471,8 +419,10 @@ export const StudentPortal = () => {
 
   return (
     <div className={`app ${mineOpen ? 'has-panel' : ''}`}>
-      <ThreeBimViewer
+      {!site && <div className="vw-loading"><Spinner size={36} /></div>}
+      {site && <ThreeBimViewer
         ref={viewer}
+        site={site}
         incidents={myPins}
         selectedIncidentId={selectedId}
         onSelectIncident={(inc) => {
@@ -483,13 +433,13 @@ export const StudentPortal = () => {
         pinColor={(inc) => PRIORITIES[inc.userPriority].color}
         pinLabel={(inc) => inc.num}
         onPick={handlePick}
-        rooms={ROOMS}
+        rooms={site.rooms}
         tempMarker={draft ? draft.worldPos : null}
         onInteract={handleInteract}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         allow2D
-      />
+      />}
 
       <LogoTab compact={compactLogo} onToggle={() => setCompactLogo((v) => !v)} />
 
@@ -508,7 +458,10 @@ export const StudentPortal = () => {
       {!hasInteracted && !draft && (
         <div className="hud-hint">
           <span className="dot" />
-          Toca el punto exacto del modelo donde está el problema
+          <span>
+            Toca el punto exacto del modelo donde está el problema
+            <span className="hint-nav"> · Arrastra para girar, dos dedos para moverte</span>
+          </span>
         </div>
       )}
 

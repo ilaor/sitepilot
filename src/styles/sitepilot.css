@@ -860,89 +860,12 @@ button {
   color: #fff;
 }
 
-/* Rueda de órbita: arrastrar dentro gira la cámara (horizontal = rodear, vertical = inclinar) */
-.orbit {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: 72px;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  user-select: none;
-}
-.orbit-pad {
-  grid-column: 1 / -1;
-  position: relative;
-  height: 72px;
-  cursor: grab;
-  touch-action: none;
-  background-image: linear-gradient(var(--grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--grid-major) 1px, transparent 1px);
-  background-size: 12px 12px;
-  background-position: center;
-}
-.orbit-pad:active {
-  cursor: grabbing;
-  background-color: var(--blue-08);
-}
-.orbit-ring {
-  position: absolute;
-  inset: 12px;
-  border: 1px dashed var(--blue-30);
-  pointer-events: none;
-}
-.orbit-needle {
-  position: absolute;
-  inset: 12px;
-  pointer-events: none;
-  will-change: transform;
-}
-.orbit-needle::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 6px;
-  width: 2px;
-  height: calc(50% - 6px);
-  margin-left: -1px;
-  background: var(--blue);
-}
-.orbit-needle::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  background: var(--ink);
-}
-.orbit-needle i {
-  position: absolute;
-  left: 50%;
-  top: -11px;
-  transform: translateX(-50%);
-  padding: 0 2px;
-  background: var(--paper);
+/* Selector de plantas (ascensor): de arriba abajo P2, P1, PB; "Todo" solo en 3D */
+.seg-levels button {
   font-family: var(--mono);
-  font-size: 9px;
-  font-style: normal;
+  font-size: 10.5px;
   font-weight: 700;
-  color: var(--blue);
-  line-height: 1;
-}
-.orbit-step {
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-top: 1px solid var(--ink);
-  transition: background 0.15s, color 0.15s;
-}
-.orbit-step + .orbit-step {
-  border-left: 1px solid var(--ink);
-}
-.orbit-step:hover {
-  background: var(--ink);
-  color: #fff;
+  letter-spacing: 0.04em;
 }
 
 .vw-north {
@@ -1301,6 +1224,13 @@ body:has(.drawer) .demo-switch {
 .sheet-sm {
   width: min(560px, 100%);
 }
+.form-error {
+  margin: 14px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--red, #EF4444);
+  color: var(--red, #EF4444);
+  font-size: 13px;
+}
 .show-sm {
   display: none !important;
 }
@@ -1372,58 +1302,13 @@ body:has(.drawer) .demo-switch {
   min-width: 22px;
 }
 
-/* Hoja de alta de incidencia (2 columnas) */
-.report-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  min-height: 100%;
+/* Hoja de alta de incidencia: una sola columna */
+.sheet-form {
+  width: min(720px, 100%);
 }
-.report-main {
-  min-width: 0;
-}
-.report-aside {
-  border-left: 1px solid var(--ink);
+.nearby {
   background: var(--paper-2);
 }
-.loc-card {
-  padding: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.loc-card dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 12px;
-  margin: 12px 0 0;
-  font-size: 13px;
-}
-.loc-card dt {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--blue);
-  padding-top: 2px;
-}
-.loc-card dd {
-  margin: 0;
-  font-weight: 600;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.minimap {
-  margin-top: 16px;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  aspect-ratio: 150 / 62;
-  position: relative;
-  overflow: hidden;
-}
-.minimap svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .nearby {
   padding: 20px;
 }
@@ -2445,13 +2330,6 @@ body:has(.drawer) .demo-switch {
    ========================================================================== */
 
 @media (max-width: 860px) {
-  .report-grid {
-    grid-template-columns: 1fr;
-  }
-  .report-aside {
-    border-left: 0;
-    border-top: 1px solid var(--ink);
-  }
   .detail-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2510,7 +2388,6 @@ body:has(.drawer) .demo-switch {
     padding-left: 16px;
   }
   .sheet-section,
-  .loc-card,
   .nearby {
     padding: 16px;
   }
@@ -3089,8 +2966,9 @@ body:has(.drawer) .demo-switch {
   }
 }
 @media (max-width: 640px) {
-  .layer-switch .layer-text {
-    display: none;
+  .layer-switch button {
+    padding: 0 8px;
+    font-size: 12px;
   }
   .panel-user {
     position: fixed;
@@ -3124,4 +3002,64 @@ body:has(.drawer) .demo-switch {
   body:has(.panel) .demo-switch {
     display: none;
   }
+}
+
+/* Pista de navegación: solo en pantallas grandes (en móvil se entiende sola) */
+@media (max-width: 860px) {
+  .hint-nav {
+    display: none;
+  }
+}
+
+/* Lista de estancias agrupada por planta (capa técnica) */
+.room-group-title {
+  margin: 0;
+  padding: 10px 16px 8px;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line);
+  color: var(--blue);
+}
+
+/* ---------- BIMO (asistente, df-messenger en index.html; forma en lib/bimo.js) ----------
+   Botón cuadrado de 40 px en la esquina inferior derecha. Las herramientas del
+   visor suben para dejarle sitio y se oculta mientras hay una ventana, panel,
+   cajón o la intro abiertos (ahí taparía botones de acción). */
+df-messenger {
+  --bimo-right: 16px;
+  --bimo-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.has-bimo .vw-tools,
+.has-bimo .vw-north {
+  bottom: calc(16px + 40px + 12px + env(safe-area-inset-bottom));
+}
+/* Cuando el panel aparta las herramientas, ya no comparten esquina con BIMO */
+.has-bimo .has-panel .vw-tools,
+.has-bimo .has-panel .vw-north,
+.has-bimo .drawer .vw-tools,
+.has-bimo .drawer .vw-north {
+  bottom: 16px;
+}
+body:has(.overlay) df-messenger,
+body:has(.panel) df-messenger,
+body:has(.drawer) df-messenger,
+body:has(.intro) df-messenger,
+body:has(.profile-menu) df-messenger {
+  display: none;
+}
+.bimo-open .demo-switch {
+  display: none;
+}
+
+/* Carpeta virtual «Todos los edificios»: invertida para distinguirla de las de tipo */
+.folder-wrap.is-all .folder {
+  background: var(--ink);
+  color: #fff;
+}
+.folder-wrap.is-all .folder .folder-icon,
+.folder-wrap.is-all .folder .folder-meta {
+  color: #fff;
+}
+.folder-wrap.is-all .folder:hover {
+  background: var(--blue);
+  border-color: var(--blue);
 }

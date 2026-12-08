@@ -5,7 +5,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
-    open: false
+    open: false,
+    // Backend local en Docker (devpilot/backend, docker-compose.local.yml)
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: true }
+    }
   }
 });
-

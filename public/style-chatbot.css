@@ -1,0 +1,15 @@
+/* Colores del chat de BIMO (Dialogflow Messenger) con la paleta de SitePilot.
+   La forma (sin esquinas ni sombras) y la posición las fija src/lib/bimo.js. */
+df-messenger {
+  --df-messenger-button-titlebar-color: #0f172a;
+  --df-messenger-button-titlebar-font-color: #ffffff;
+  --df-messenger-send-icon: #2563eb;
+  --df-messenger-chat-background-color: #f8fafc;
+  --df-messenger-input-box-color: #ffffff;
+  --df-messenger-input-font-color: #0f172a;
+  --df-messenger-input-placeholder-font-color: rgba(15, 23, 42, 0.5);
+  --df-messenger-bot-message: #e6eefd;
+  --df-messenger-user-message: #c9d8fb;
+  --df-messenger-font-color: #0f172a;
+  --df-messenger-minimized-chat-close-icon-color: #0f172a;
+}

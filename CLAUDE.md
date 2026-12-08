@@ -130,6 +130,8 @@ Prototipo frontend **sin backend** (todo el estado vive en memoria, React Contex
 ### 8.1 Cómo ejecutarlo
 * `npm install` · `npm run dev` (puerto 3000) · `npm run build` (salida en `dist/`).
 * `vercel.json` reescribe todas las rutas a `index.html` (SPA).
+* **Producción: `https://sitepilot.site`** (VPS del equipo, Apache con HTTPS de Let's Encrypt). `/var/www/frontend` muestra **de momento la portada «próximamente»** (copia en `/var/www/frontend_backup_landing_20261206`); la app se publicará ahí cuando el backend del servidor tenga la integración (rama `feature/integracion-frontend`). En el mismo dominio conviven `/api` (backend Node en Docker, puerto 3000, vía `ProxyPass`), `/devpilot` (WordPress del equipo) y `/aprender`. Apache ya reescribe las rutas a `index.html`.
+* **Publicar:** abrir la conexión SSH compartida (contraseña + código de verificación, usuario `ivan`, puerto 4400) y ejecutar `./deploy.sh` (compila y sube con `rsync`, conservando `.htaccess`, la verificación de Google y `sitemap.xml`). Vercel sigue desplegando `main` como copia de pruebas.
 * **Parámetros de URL** (se mantienen sincronizados con el rol activo):
   * `?rol=usuario|arquitecto|entidad` — vista inicial (por defecto `usuario`).
   * `&edificio=<id>` — edificio de la vista usuario (p. ej. `b2`). **Es el enlace que codifica el QR** de cada edificio.
@@ -139,27 +141,36 @@ Prototipo frontend **sin backend** (todo el estado vive en memoria, React Contex
 ```
 src/
   App.jsx                    Intro de marca + vista según rol + DemoSwitch + avisos
-  main.jsx / index.css       Entrada; index.css importa styles/sitepilot.css + @tailwind base
+  main.jsx / index.css       Entrada; index.css importa styles/sitepilot.css + @tailwind base; arranca setupBimo()
   styles/sitepilot.css       SISTEMA VISUAL COMPLETO (tokens, componentes, responsive)
   context/AppContext.jsx     Estado global y acciones (incidencias, carpetas, edificios, notas técnicas)
   data/mockData.js           Carpetas, edificios, arquitectos, incidencias, notas técnicas, perfiles, categorías, prioridades, estados
-  data/rooms.js              Estancias del modelo (rectángulos en coordenadas de mundo) + tipos de punto técnico
+  data/rooms.js              Plantas (LEVELS) + estancias por planta (rectángulos en coordenadas de mundo) + tipos de punto técnico
   lib/modelCache.js          Carga ÚNICA del GLB Draco compartida por todos los visores (+ progreso para la intro)
+  lib/bimo.js                Adapta el chat BIMO (df-messenger, shadow DOM) al sistema visual y a la esquina del visor
+  lib/api.js · lib/apiMap.js Modo API (login + llamadas al backend) y traducción de sus datos a las formas de 8.7; sin backend, modo demo
   lib/qrPdf.js               Generación del cartel QR A5 en PDF (qrcode + jsPDF con import diferido)
   lib/plaque3d.js            Placa QR para impresión 3D multicolor: geometría por color + exportación 3MF y STL (zip)
   components/PlaquePreview.jsx  Vista previa 3D orbitable de la placa
-  components/ThreeBimViewer.jsx  Visor 3D/2D reutilizable (API imperativa flyTo/reset)
+  data/sites.js              «Site» de cada edificio (modelo + plantas + estancias) y hook useSite(building)
+  components/ThreeBimViewer.jsx  Visor 3D/2D reutilizable (prop site; API imperativa flyTo/reset)
   components/Logo.jsx        ChevronMark (isotipo SVG), Spinner (preloader), LogoIntro, LogoTab
   components/ui.jsx          Sheet (ventana modal), ProfileMenu, PriorityTag, StatusTag, Semaforo, ToastStack, DemoSwitch
   views/StudentPortal.jsx    Vista usuario final
   views/ArchitectViewer.jsx  Vista arquitecto / técnico
   views/EntityDashboard.jsx  Vista entidad
 public/
-  model_draco.glb            Modelo 3D (planta baja del edificio 0033, ~3,4 MB comprimido con Draco)
+  model_bua.glb              Modelo 3D de demo: Biblioteca General (BUA), 3 plantas, ~110 KB con Draco
+  models/<código>.glb|.json  20 edificios reales de la UA generados desde SIGUA (ver 8.5) + index.json
+  style-chatbot.css          Colores del chat de BIMO (variables de df-messenger)
+  img/bimo_cara.png          Icono de BIMO
   draco/                     Decodificador Draco (wasm) servido estático
   logo.png / favicon.png     Wordmark y isotipo
   1.png · 2.png · 3.png      Avatares de perfil: 1 = Entidad (negro), 2 = Arquitecto (azul), 3 = Usuario (gris)
+tools/blender_export_bua.py  Script de Blender que genera model_bua.glb desde BUA_Edificio.blend (ver 8.5)
+tools/sigua/                 Generador de los modelos SIGUA: descarga, simplificación, GLB y exportación a public/models
 antiguo/                     Mockup anterior en HTML/JS plano (solo referencia, no se despliega)
+index.html                   Además de la app: Google Tag Manager y <df-messenger> de BIMO (Dialogflow)
 ```
 
 ### 8.3 Sistema visual (reglas que hay que respetar)
@@ -175,18 +186,38 @@ antiguo/                     Mockup anterior en HTML/JS plano (solo referencia, 
 * **Responsive:** la vista usuario se diseña primero para móvil (llegan por QR). Breakpoints: 1100, 860 (panel lateral del arquitecto pasa abajo y es plegable), 640 (ventanas a pantalla completa).
 
 ### 8.4 Visor 3D (`ThreeBimViewer`)
-* Escena blanca + retícula, luz hemisférica azulada. **Coronación de muros en tinta y paramentos blancos** (colores por vértice calculados al cargar según la normal): en 3D se leen los muros y en 2D sale un plano de arquitectura real.
-* **Navegación:** arrastrar (ratón o un dedo) **desplaza** la vista sobre el plano del suelo, como un mapa; rueda o pellizco = zoom. Para **girar la cámara**: la **rueda de órbita** de la esquina inferior derecha (arrastrar dentro: horizontal rodea el edificio, vertical inclina; su aguja marca el norte) y sus botones de giro de 45°, el botón derecho del ratón o dos dedos en móvil. El punto de mira no puede salir del edificio (±12 m).
+* Escena blanca + retícula, luz hemisférica azulada. **Coronación de muros en tinta y paramentos blancos** (colores por triángulo al cargar: solo las caras horizontales a la altura de los muros de su planta, ±25 cm; rampas y estanterías quedan en blanco): en 3D se leen los muros y en 2D sale un plano de arquitectura real.
+* **Navegación (sin brújula):**
+  * **3D:** arrastrar con el ratón o un dedo **gira la cámara**; en el trackpad, **dos dedos desplazan** la vista y pellizcar hace zoom; rueda del ratón = zoom hacia el cursor; botón derecho = desplazar. En móvil, dos dedos desplazan y pellizcan.
+  * **2D:** arrastrar desplaza el plano.
+  * El trackpad se distingue de la rueda del ratón por el evento `wheel` (`wheelDeltaY === -3 * deltaY` o `deltaMode === 0`; el pellizco llega con `ctrlKey`).
+* **Plantas** (selector vertical tipo ascensor sobre 3D/2D: *Todo* (solo 3D), P2, P1, PB):
+  * En 3D, una planta muestra esa y las de debajo; los pines y marcas solo de la elegida. *Todo* lo muestra todo.
+  * En **2D** se ve **solo la planta elegida** (plano por plantas, con el mismo encuadre en todas para que se superpongan).
+  * Al enfocar un punto (`flyTo`) el visor cambia a su planta.
 * **Modo 2D funcional:** cámara ortográfica cenital sobre el mismo modelo (norte arriba), con paneo y zoom. Disponible en las tres vistas (`allow2D`).
 * **Pines anclados:** posición recalculada cada frame escribiendo `transform` directamente en el DOM (sin re-render de React) y con el **pie del pin exactamente sobre el punto 3D**. Antes se dispersaban por estado obsoleto, renders a 60 fps y posiciones fuera del modelo.
-* **Clic vs. arrastre:** solo cuenta como clic si el puntero se mueve menos de 6 px (desplazarse no crea incidencias). El raycast devuelve `worldPos` y la estancia (`room`) en la que cae.
-* API: `ref.current.flyTo(pos, { distance, zoom, duration, offsetPx })` (`offsetPx` deja el punto a la izquierda del centro cuando hay un panel abierto a la derecha), `ref.current.reset()`. Encuadre inicial adaptado a pantallas verticales (mira a lo largo del eje largo del edificio).
-* Props clave: `incidents`, `pinColor`, `pinMuted`, `onSelectIncident`, `onPick`, `rooms`, `roomsInteractive`, `selectedRoomId`, `documentedRoomIds`, `annotations`, `tempMarker`, `viewMode`/`onViewModeChange`, `onInteract`.
+* **Clic vs. arrastre:** solo cuenta como clic si el puntero se mueve menos de 6 px (desplazarse no crea incidencias). El raycast (contra los suelos visibles) devuelve `worldPos` (a la cota de su planta), `level` y la estancia (`room`) en la que cae.
+* API: `ref.current.flyTo(pos, { distance, zoom, duration, offsetPx })` (`offsetPx` deja el punto a la izquierda del centro cuando hay un panel abierto a la derecha), `ref.current.reset()`, `ref.current.setLevel(id)`. Encuadre inicial calculado para que la caja del modelo quepa entera (en vertical mira a lo largo del eje largo del edificio).
+* Props clave: `incidents`, `pinColor`, `pinMuted`, `onSelectIncident`, `onPick`, `rooms`, `roomsInteractive`, `selectedRoomId`, `documentedRoomIds`, `annotations`, `tempMarker`, `viewMode`/`onViewModeChange`, `onLevelChange`, `onInteract`.
+* **BIMO** (chat de Dialogflow) ocupa la esquina inferior derecha como botón cuadrado de 40 px; las herramientas del visor suben 52 px (`.has-bimo`). Se oculta con ventanas, paneles, cajón, intro o menú de perfil abiertos, y el selector de demo se oculta con el chat abierto (`.bimo-open`). No sale la burbuja de bienvenida automática.
 
 ### 8.5 Modelo y estancias
-* `model_draco.glb` es **una única malla extruida desde un SVG de planta** (`0033pb.svg`): no contiene habitaciones ni metadatos IFC. Mide ~150 × 55 m y 4,4 m de alto; tras normalizar queda centrado en XZ con el suelo en y = 0 (−z = norte).
-* Por eso las **estancias se definen a mano** en `src/data/rooms.js` como rectángulos `[x0, z0, x1, z1]` (15 estancias: aulas, laboratorios, hall, galerías, aseos, cafetería, escalera, etc.). Se dibujan como volúmenes invisibles que se iluminan en azul al pasar el ratón o seleccionarlas.
-* Todos los edificios de la demo usan este mismo modelo.
+* **Modelo de prueba: Biblioteca General de la UA (BUA)**, `public/model_bua.glb`, generado desde `BUA_Edificio.blend` con:
+  `"/Applications/Blender.app/Contents/MacOS/Blender" -b BUA_Edificio.blend --python tools/blender_export_bua.py -- public/model_bua.glb`
+  * El script quita las losas y techos (para ver el interior), corta la fachada por plantas, crea un suelo por planta y exporta 6 nodos: `L0_walls`/`L0_floor` (PB, y = 0, muros de 2,4 m), `L1_*` (P1, y = 4,37) y `L2_*` (P2, y = 10,34). Los muros de P1/P2 miden 2,16 m.
+  * `modelCache.js` reconoce los nodos por nombre (`/^L(\d)_(walls|floor)/`) y guarda `userData.level` / `kind`; los suelos reciben los clics.
+  * Ejes: Blender Z arriba → Three Y arriba (`x = bx`, `y = bz`, `z = −by`); −z = norte. Huella de PB ~129 × 68 m (x −64..65, z −34..34) con patio central; P1 y P2 solo cubren el bloque norte (z −34..−3).
+* El modelo no trae espacios, así que las **estancias se definen a mano** en `src/data/rooms.js` como rectángulos `[x0, z0, x1, z1]` **por planta** (`LEVELS`: PB, P1, P2): 16 en PB (control, información, hall, aseos, galería, depósito, sala de lectura, mediateca, patio, porche…), 7 en P1 (hemeroteca, sala de lectura, investigadores…) y 6 en P2. Se dibujan como volúmenes invisibles a la cota de su planta que se iluminan en azul al pasar el ratón o seleccionarlas.
+* La BUA solo se usa para **b2 = Biblioteca General** (código SIGUA real **0033**), el edificio de demo con incidencias y notas técnicas.
+
+**Edificios reales de la UA (SIGUA).** El resto del catálogo usa modelos generados desde los planos oficiales por planta del SIG de la UA (WFS `https://www.sigua.ua.es/cgi-bin/siguawms`, capas `<PS|PB|P1..P4>_BASICO_BN`, EPSG:25830). Scripts en `tools/sigua/` (Python 3 + shapely para simplificar; Blender 5 en consola para el GLB):
+  1. `sigua_download.py <salida> <códigos…>` → por edificio, GeoJSON de cada planta en metros locales (origen en el centro del edificio).
+  2. `simplificar.py <carpeta>` → `simplificado.json`: huella de cada planta (forjado de 30 cm), muros simplificados (fuera restos, tabiques entre cuartos pequeños y macizos de más de 1,5 m, que quedan solo con su contorno), **estancias agrupadas** (≥ 12 m² una a una con su nombre real; pasillos/escaleras en «Pasillos y accesos»; cuartos pequeños contiguos en un bloque «Aseos», «Despachos»…) y **pilares** cada ~6 m bajo lo que no tiene planta debajo.
+  3. `sigua_to_glb.py -- <carpeta>` (Blender) → `modelo_3d.glb`: plantas cada 4 m (PS = −4, PB = 0…), muros a toda la altura libre (3,7 m, llegan al forjado de encima: **ninguna planta queda volando**). Nodos `L<i>_slab`, `L<i>_walls` y `L<i>_floor__<id>` (extras glTF: código, nombre, tipo, uso, superficie). Caras orientadas a mano (tapas hacia arriba).
+  4. `exportar_web.py public/models <carpetas…>` → `<código>.glb` + `<código>.json` (plantas y estancias con polígono en coordenadas del visor: x = este, z = −norte).
+  * `data/sites.js`: `useSite(building)` devuelve el site de `building.modelKey` (`'bua'` o el código SIGUA), cargando el JSON bajo demanda. Las vistas pasan `site` y `site.rooms` al visor; `site.levelOfY`, `site.roomById` y `site.roomAt` (punto en polígono) sustituyen a las funciones de `rooms.js`.
+  * El visor recarga el modelo al cambiar de edificio (`modelCache` guarda uno por URL), pinta la coronación de muros con la altura de cada planta, admite sótanos (el terreno baja al elegir una planta bajo rasante) y dibuja las estancias como polígonos extruidos. Al pinchar un muro toma la estancia cuyo volumen cruza el rayo.
 * **Camino a producción (investigado):** el formato estándar para esto es **IFC**, donde cada habitación es un `IfcSpace` con geometría, nombre y propiedades. Con **That Open Engine** (antes IFC.js: `web-ifc` + `@thatopen/components`) se puede cargar el IFC en el navegador sobre Three.js, obtener los `IfcSpace` automáticamente (hover/selección por espacio, sin dibujarlos a mano) y leer sus `Pset`. Alternativas: xeokit (visor BIM web) o exportar desde Revit/ArchiCAD a GLB conservando un nodo por espacio. El resto de la UI (notas por estancia, puntos técnicos) no cambia: solo hay que sustituir `ROOMS` por los espacios del modelo.
 
 ### 8.6 Vistas
@@ -194,16 +225,16 @@ antiguo/                     Mockup anterior en HTML/JS plano (solo referencia, 
 **Usuario final (`StudentPortal`)** — solo el visor a pantalla completa (3D o plano 2D), sin barras laterales ni buscadores.
 * Arriba izquierda: `LogoTab` + **nombre oficial del edificio** (sin código). Arriba derecha: botón de texto **Mis incidencias** con su número + avatar (3.png) que despliega el icono de **ajustes** (todavía sin función).
 * **Privacidad:** en el modelo el usuario **solo ve sus incidencias** (las que ha reportado y las que ha marcado como «me afecta»), nunca las del resto (p. ej. una ventana que no cierra es información sensible). La única excepción: al dar de alta, la ventana muestra las abiertas por otros **en la misma estancia** para pulsar «+1 Me afecta también» en vez de duplicar.
-* Al tocar el modelo: el visor **hace zoom al punto**, aparece una mira sobre él y se abre la **ventana grande de alta**: categoría (8 tarjetas con icono), título, detalles, «¿Cuánto te afecta?» (baja/media/alta = semáforo), foto (cámara o galería). Columna lateral con la ubicación detectada, mini plano y las ya abiertas en esa estancia con +1.
+* Al tocar el modelo: el visor **hace zoom al punto**, aparece una mira sobre él y se abre la **ventana grande de alta**: categoría (8 tarjetas con icono), título, detalles, «¿Cuánto te afecta?» (baja/media/alta = semáforo), foto (cámara o galería). Una sola columna, sin bloque de ubicación ni mini plano (el título ya dice la estancia); si otros ya han reportado en esa estancia aparecen arriba con «+1 Me afecta también».
 * Al enviar: pantalla de confirmación (marca animada, código `#0NN`, estancia) con accesos a «Ver mis incidencias» o «Volver al modelo». El pin nuevo aparece en el modelo.
 * **Mis incidencias:** **panel lateral** a la derecha en escritorio (el modelo sigue visible y usable) y **pantalla completa en móvil** (≤ 640 px). Una sola lista: reportadas + las que le afectan (marcadas con «Te afecta»). Al pulsar una (o su pin), detalle en el mismo panel: estado, datos, foto, seguimiento (Recibida → En proceso → Solucionada), respuesta del técnico, «Ver en el modelo» y, si no es suya, «Ya no me afecta».
 
-**Arquitecto / técnico (`ArchitectViewer`)** — el **modelo ocupa toda la pantalla**. Barra superior: selector de sus edificios (los que tienen su id en `architectIds`), conmutador **Incidencias · N / Capa técnica** y avatar (2.png). Cada botón abre su **panel flotante** a la derecha (abajo en ≤ 860 px), que se cierra con la X para quedarse solo con el 3D; pulsar el botón activo también lo cierra. Al empezar no hay ningún panel abierto.
+**Arquitecto / técnico (`ArchitectViewer`)** — el **modelo ocupa toda la pantalla**. Barra superior: selector de sus edificios (los que tienen su id en `architectIds`), conmutador de texto (sin iconos) **Incidencias · N / Capa técnica** y avatar (2.png). Cada botón abre su **panel flotante** a la derecha (abajo en ≤ 860 px), que se cierra con la X para quedarse solo con el 3D; pulsar el botón activo también lo cierra. Al empezar no hay ningún panel abierto.
 * **Incidencias:** filtro por prioridad con **el total de cada una** (Todas / Alta / Media / Baja, según el filtro de estado Pendientes / Solucionadas / Todas) y lista. Pines coloreados por prioridad; las solucionadas en verde hueco. Al pulsar una (en la lista o su pin) el visor vuela al punto y el panel pasa a mostrar **solo su detalle** (sin lista ni filtros; flecha para volver): descripción, foto, **prioridad editable por el técnico** (se guarda la indicada por el usuario en `reportedPriority`), estancia, notas de reparación, coste, estado de trabajo (Nueva / En curso) y **marcar como solucionada** (o reabrir).
-* **Capa técnica** (anotaciones por estancia): las estancias se iluminan al pasar el ratón; al pulsar una se abre su ficha: acabados (paredes, suelo, techo), electricidad (nº de enchufes, circuitos/cuadro), climatización, **fontanería** (nº de tomas de agua, agua caliente, llave de corte, desagües y sumideros, material de tuberías, aparatos y observaciones), observaciones y **puntos técnicos colocados en el modelo** (enchufe, cuadro eléctrico, luminaria, climatización, llave de paso, toma de agua, desagüe, toma de datos), que se ven como marcas cuadradas con su sigla. La lista de estancias indica el nivel de documentación (5 segmentos) y cuántas incidencias tiene cada una. Guardado automático.
+* **Capa técnica** (anotaciones por estancia): las estancias se iluminan al pasar el ratón; al pulsar una se abre su ficha: acabados (paredes, suelo, techo), electricidad (nº de enchufes, circuitos/cuadro), climatización, **fontanería** (nº de tomas de agua, agua caliente, llave de corte, desagües y sumideros, material de tuberías, aparatos y observaciones), observaciones y **puntos técnicos colocados en el modelo** (enchufe, cuadro eléctrico, luminaria, climatización, llave de paso, toma de agua, desagüe, toma de datos), que se ven como marcas cuadradas con su sigla. La lista de estancias va agrupada por planta e indica el nivel de documentación (5 segmentos) y cuántas incidencias tiene cada una. Guardado automático.
 
 **Entidad (`EntityDashboard`)** — la única vista con buscador.
-* Inicio: carpetas creadas por la entidad (de momento **Facultad Ciencias, Economía, Bibliotecas**) con icono de carpeta y nº de edificios (sin numeración ni incidencias). Cada carpeta tiene un lápiz para **editarla** (renombrar; eliminar solo si está vacía). Migas de pan `Universidad de Alicante / Carpeta`.
+* Inicio: primero la carpeta virtual **Todos los edificios** (invertida en tinta, sin lápiz; su tabla añade la columna Carpeta) y después las carpetas por tipo: **Facultades, Escuelas, Aularios, Gobierno y servicios, Bibliotecas y cultura**, con icono de carpeta y nº de edificios (sin numeración ni incidencias). Cada carpeta real tiene un lápiz para **editarla** (renombrar; eliminar solo si está vacía). Migas de pan `Universidad de Alicante / Carpeta`.
 * Botón **+** con desplegable: **Dar de alta edificio** (nombre, código, uso, carpeta, **uno o varios responsables técnicos**, superficie, plantas, año, modelo GLB/IFC opcional), **Dar de alta técnico** (nombre, nº de colegiado, perfil, correo, teléfono y edificios asignados) y, en la raíz, **Nueva carpeta**.
 * Dentro de la carpeta: tabla con Código, Edificio, Responsables (todos, con «Editar»: selección múltiple), Abiertas, Resueltas y **Cartel QR**.
 * **Cartel QR (PDF A5, 148 × 210 mm):** vista previa y descarga. Logo pequeño arriba a la izquierda, **QR protagonista en el centro** (enlace a la vista usuario de ese edificio, `?rol=usuario&edificio=<id>`, con el dominio desde el que se genera), cotas azules en las esquinas, una línea de instrucción y el nombre del edificio pequeño abajo a la derecha.
@@ -220,14 +251,14 @@ antiguo/                     Mockup anterior en HTML/JS plano (solo referencia, 
 ### 8.7 Modelo de datos (en memoria)
 * **Incidencia:** `id, num, code, buildingId, roomId, title, description, category, userPriority ('alta'|'media'|'baja'), reportedPriority (la del usuario si el técnico la cambia), status ('abierta'|'en_proceso'|'resuelta'), worldPos {x,y,z}, photo, reporterId, reporter, date, affectedCount, hasAffectedMe, technicalNotes, estimatedCost, replies[]`.
 * **Notas técnicas:** `roomNotes['<buildingId>:<roomId>'] = { walls, floor, ceiling, sockets, circuit, hvac, waterPoints, hotWater, shutoff, drains, pipes, plumbing, notes, points: [{ id, type, label, pos }], updatedAt }`.
-* **Edificio:** `id, folderId, code, name, use, architectIds[], floors, area, year, status, model, modelUpdated`. **Carpeta:** `id, name, createdAt`. **Técnico:** `id, name, role, college, email, phone`.
-* Usuario de demo: Javier Pérez (`u-javier`). Arquitecta de demo: Ana Martínez (`arc2`, edificios b2, b5, b10). b2 y b9 tienen dos responsables para enseñar la asignación múltiple. Las cifras de abiertas/resueltas de la entidad suman un histórico simulado (`SEED`) a las incidencias vivas.
+* **Edificio:** `id, folderId, code, name, use, architectIds[], floors, area, year, status, modelKey ('bua' | código SIGUA), model, modelUpdated`. Catálogo: 21 edificios reales del campus (ids `b<código>`, salvo la Biblioteca General `b2`). **Carpeta:** `id, name, createdAt`. **Técnico:** `id, name, role, college, email, phone`.
+* Usuario de demo: Javier Pérez (`u-javier`). Seis técnicos (`arc1`–`arc6`). Arquitecta de demo: Ana Martínez (`arc2`: Biblioteca General, EPS I, EPS IV y Aulario General I). Varios edificios tienen dos responsables (Biblioteca, Derecho, Ciencias Sociales, EPS IV, Rectorado) para enseñar la asignación múltiple. Las cifras de abiertas/resueltas de la entidad suman un histórico simulado (`SEED`) a las incidencias vivas.
 * Al conectar el backend (PostgreSQL), sustituir las acciones de `AppContext` por llamadas a la API manteniendo estas formas.
 
 ### 8.8 Pendiente / limitaciones conocidas
 * Sin persistencia: recargar devuelve los datos iniciales.
-* Una sola planta y un solo modelo para todos los edificios; no hay selector de plantas.
-* Estancias dibujadas a mano (ver 8.5 para el camino IFC).
+* Modelos SIGUA aproximados: alturas fijas (4 m por planta), sin escaleras, huecos ni fachada real; la BUA mantiene estancias dibujadas a mano (ver 8.5 para el camino IFC).
+* Las incidencias y notas de demo solo existen en la Biblioteca General.
 * Ajustes de perfil, subida real de modelos y notificaciones son decorativos.
-* BIMO (chatbot) todavía no está integrado en este prototipo.
+* BIMO es el agente de Dialogflow del equipo tal cual (`language-code="en"`, por eso el campo dice «Ask something…»); no consulta todavía las incidencias del prototipo.
 * `public/Sin título-1_2 (còpia).mov` es la referencia del logo animado; no se usa en la app ni se sube al repo.

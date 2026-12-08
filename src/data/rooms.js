@@ -1,36 +1,68 @@
 // ============================================================
-// Estancias del modelo (planta baja, edificio 0033)
-// El GLB actual es una única malla extruida desde un plano SVG,
-// así que no contiene espacios IFC. Las estancias se definen aquí
-// como rectángulos en coordenadas de mundo [x0, z0, x1, z1] (metros,
-// origen en el centro del edificio, -z = norte).
+// Plantas y estancias del modelo de la Biblioteca General (BUA)
+// El GLB (public/model_bua.glb) se exporta desde BUA_Edificio.blend
+// con un nodo de muros y otro de suelo por planta (L0, L1, L2).
+// Las estancias se definen aquí como rectángulos en coordenadas de
+// mundo [x0, z0, x1, z1] (metros, origen en el centro del edificio,
+// -z = norte). Si dos se solapan manda la primera de la lista.
 // En producción se sustituirán por los IfcSpace del modelo IFC
-// (ver CLAUDE.md, sección "Capa técnica de espacios").
+// (ver CLAUDE.md, sección 8.5).
 // ============================================================
 
-const r = (id, code, name, use, rect) => {
+// y = cota del suelo de cada planta (m); index = nodo L<index> del GLB
+export const LEVELS = [
+  { id: 'PB', index: 0, short: 'PB', name: 'Planta baja', y: 0, wallHeight: 2.4 },
+  { id: 'P1', index: 1, short: 'P1', name: 'Primera planta', y: 4.37, wallHeight: 2.16 },
+  { id: 'P2', index: 2, short: 'P2', name: 'Segunda planta', y: 10.34, wallHeight: 2.16 }
+];
+
+export const levelById = (id) => LEVELS.find((l) => l.id === id) || LEVELS[0];
+// Planta a la que pertenece una cota (los puntos se guardan a ras de suelo)
+export const levelOfY = (y = 0) => (y >= 10 ? LEVELS[2] : y >= 4 ? LEVELS[1] : LEVELS[0]);
+
+const r = (id, level, code, name, use, rect) => {
   const [x0, z0, x1, z1] = rect;
   const area = Math.round(Math.abs(x1 - x0) * Math.abs(z1 - z0));
-  return { id, code, name, use, rect, area, center: { x: +((x0 + x1) / 2).toFixed(2), y: 0.05, z: +((z0 + z1) / 2).toFixed(2) } };
+  const y = levelById(level).y + 0.05;
+  return { id, level, code, name, use, rect, area, center: { x: +((x0 + x1) / 2).toFixed(2), y, z: +((z0 + z1) / 2).toFixed(2) } };
 };
 
 export const ROOMS = [
-  r('r01', '0.01', 'Aula 0.01', 'Docente', [-74.6, -27.1, -41.0, -14.5]),
-  r('r02', '0.02', 'Galería norte', 'Circulación', [-40.5, -21.0, 27.3, -13.4]),
-  r('r03', '0.03', 'Hall central', 'Circulación / Estudio', [-35.9, -13.0, 27.3, 5.3]),
-  r('r04', '0.14', 'Aula 0.14', 'Docente', [-56.1, -11.6, -41.0, -4.8]),
-  r('r05', '0.05', 'Despachos oeste', 'Administrativo', [-74.6, -11.6, -57.1, -2.1]),
-  r('r06', '0.06', 'Aseos oeste', 'Servicios', [-72.5, -1.5, -60.9, 5.3]),
-  r('r07', '0.07', 'Laboratorio 0.07', 'Laboratorio', [-56.7, -4.2, -41.0, 5.3]),
-  r('r08', '0.08', 'Cafetería', 'Restauración', [-72.1, 8.4, -55.7, 23.1]),
-  r('r09', '0.09', 'Aulas sur', 'Docente', [-54.6, 16.8, -31.1, 26.3]),
-  r('r10', '0.10', 'Corredor sur', 'Circulación', [-17.9, 8.0, 44.1, 23.1]),
-  r('r11', '0.11', 'Cuartos técnicos', 'Instalaciones', [45.2, 8.0, 74.6, 14.7]),
-  r('r12', '0.21', 'Laboratorio 0.21', 'Laboratorio', [27.9, -13.2, 42.0, 5.3]),
-  r('r13', '0.22', 'Laboratorio 0.22', 'Laboratorio', [42.0, -13.2, 59.9, 5.3]),
-  r('r14', 'E1', 'Escalera E1', 'Núcleo vertical', [52.9, -26.7, 59.9, -17.9]),
-  r('r15', '0.15', 'Departamento', 'Administrativo', [60.9, -24.6, 75.0, -3.2])
+  // Planta baja
+  r('pb-control', 'PB', '0.02', 'Control y préstamo', 'Atención al público', [-15, -20, 0, -13]),
+  r('pb-info', 'PB', '0.03', 'Información y reprografía', 'Atención al público', [0, -20, 15, -13]),
+  r('pb-direccion', 'PB', '0.04', 'Dirección', 'Administrativo', [27, -25, 58, -13]),
+  r('pb-hall', 'PB', '0.01', 'Hall de entrada', 'Circulación', [-26, -12, 35, -1]),
+  r('pb-aseos', 'PB', '0.07', 'Aseos', 'Servicios', [-58, -12, -40, -8]),
+  r('pb-galeria', 'PB', '0.05', 'Galería oeste', 'Circulación / Despachos', [-64, -12, -26, -4]),
+  r('pb-admin', 'PB', '0.06', 'Administración', 'Administrativo', [35, -12, 63, -1]),
+  r('pb-deposito', 'PB', '0.10', 'Depósito de libros', 'Depósito', [-51, 0, -24, 18]),
+  r('pb-despachos', 'PB', '0.11', 'Despachos oeste', 'Administrativo', [-63, 6, -51, 34]),
+  r('pb-seminarios', 'PB', '0.12', 'Seminarios', 'Docente', [-51, 18, -36, 34]),
+  r('pb-patio', 'PB', 'P.01', 'Patio central', 'Exterior', [-24, -1, 31, 18]),
+  r('pb-lectura', 'PB', '0.20', 'Sala de lectura sur', 'Estudio', [-36, 18, 35, 34]),
+  r('pb-mediateca', 'PB', '0.30', 'Mediateca', 'Estudio / Audiovisuales', [35, -1, 48, 15]),
+  r('pb-grupos', 'PB', '0.31', 'Salas de trabajo en grupo', 'Estudio', [48, -1, 63, 15]),
+  r('pb-estudio', 'PB', '0.32', 'Sala de estudio este', 'Estudio', [35, 15, 63, 34]),
+  r('pb-porche', 'PB', 'P.02', 'Porche norte', 'Exterior', [-64, -34, 27, -20]),
+  // Primera planta
+  r('p1-investigadores', 'P1', '1.01', 'Sala de investigadores', 'Estudio', [-14, -18, 4, -10]),
+  r('p1-despachos', 'P1', '1.02', 'Despachos P1', 'Administrativo', [43, -14, 63, -3]),
+  r('p1-cabinas', 'P1', '1.03', 'Cabinas de estudio', 'Estudio', [-52, -10, -35, -3]),
+  r('p1-trabajo', 'P1', '1.04', 'Salas de trabajo P1', 'Estudio', [-31, -10, -17, -3]),
+  r('p1-pasillo', 'P1', '1.05', 'Pasillo P1', 'Circulación', [-62, -10, 43, -3]),
+  r('p1-hemeroteca', 'P1', '1.10', 'Hemeroteca', 'Estudio', [4, -34, 63, -10]),
+  r('p1-lectura', 'P1', '1.11', 'Sala de lectura P1', 'Estudio', [-62, -34, 4, -10]),
+  // Segunda planta
+  r('p2-seminarios', 'P2', '2.01', 'Seminarios P2', 'Docente', [-15, -18, 4, -10]),
+  r('p2-despachos', 'P2', '2.02', 'Despachos P2', 'Administrativo', [50, -14, 57, -3]),
+  r('p2-cabinas', 'P2', '2.03', 'Cabinas P2', 'Estudio', [-62, -10, -42, -3]),
+  r('p2-pasillo', 'P2', '2.04', 'Pasillo P2', 'Circulación', [-62, -10, 63, -3]),
+  r('p2-oeste', 'P2', '2.10', 'Sala de lectura P2 oeste', 'Estudio', [-62, -34, -15, -10]),
+  r('p2-este', 'P2', '2.11', 'Sala de lectura P2 este', 'Estudio', [-15, -34, 63, -10])
 ];
+
+export const roomsOfLevel = (levelId) => ROOMS.filter((x) => x.level === levelId);
 
 export const roomById = (id) => ROOMS.find((x) => x.id === id) || null;
 

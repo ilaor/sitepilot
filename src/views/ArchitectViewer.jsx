@@ -1,12 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Check, Users, BrickWall, Plug, Fan, Droplets, StickyNote, Crosshair, Trash2, ArrowLeft, Layers, MousePointerClick, ListChecks, X
+  Check, Users, BrickWall, Plug, Fan, Droplets, StickyNote, Crosshair, Trash2, ArrowLeft, MousePointerClick, X
 } from 'lucide-react';
 import { useApp, emptyRoomNotes } from '../context/AppContext';
 import { ThreeBimViewer } from '../components/ThreeBimViewer';
-import { LogoTab } from '../components/Logo';
+import { LogoTab, Spinner } from '../components/Logo';
 import { ProfileMenu, StatusTag, Semaforo } from '../components/ui';
-import { ROOMS, roomById, POINT_TYPES, pointTypeById } from '../data/rooms';
+import { POINT_TYPES, pointTypeById } from '../data/rooms';
+import { useSite, BUA_SITE } from '../data/sites';
 import { PRIORITIES, categoryLabel } from '../data/mockData';
 
 const NOTE_FIELDS = ['walls', 'floor', 'ceiling', 'sockets', 'circuit', 'hvac', 'waterPoints', 'drains', 'shutoff', 'pipes', 'hotWater', 'plumbing'];
@@ -21,8 +22,8 @@ const docLevel = (notes) => {
 // --------------------------------------------------------------------------
 // Fila de incidencia en la lista
 // --------------------------------------------------------------------------
-const TicketRow = ({ incident, onSelect }) => {
-  const room = roomById(incident.roomId);
+const TicketRow = ({ incident, site, onSelect }) => {
+  const room = site.roomById(incident.roomId);
   const solved = incident.status === 'resuelta';
   const p = PRIORITIES[incident.userPriority];
   return (
@@ -32,7 +33,7 @@ const TicketRow = ({ incident, onSelect }) => {
         <span className="ticket-code">{incident.code}</span>
         <span style={{ minWidth: 0 }}>
           <span className="ticket-title">{incident.title}</span>
-          <span className="ticket-sub">{room ? room.name : 'Zona común'} · {categoryLabel(incident.category)}</span>
+          <span className="ticket-sub">{site.levelOfY(incident.worldPos.y).short} · {room ? room.name : 'Zona común'} · {categoryLabel(incident.category)}</span>
         </span>
         <span className="ticket-side">
           {solved ? (
@@ -50,9 +51,9 @@ const TicketRow = ({ incident, onSelect }) => {
 // --------------------------------------------------------------------------
 // Detalle de una incidencia (ocupa todo el panel)
 // --------------------------------------------------------------------------
-const IncidentDetail = ({ incident, onOpenRoom }) => {
+const IncidentDetail = ({ incident, site, onOpenRoom }) => {
   const { setSolved, updateIncident, addToast } = useApp();
-  const room = roomById(incident.roomId);
+  const room = site.roomById(incident.roomId);
   const solved = incident.status === 'resuelta';
   const original = incident.reportedPriority || incident.userPriority;
 
@@ -91,6 +92,7 @@ const IncidentDetail = ({ incident, onOpenRoom }) => {
 
       <section className="inc-detail-sec">
         <dl className="kv">
+          <dt>Planta</dt><dd>{site.levelOfY(incident.worldPos.y).name}</dd>
           <dt>Estancia</dt>
           <dd>
             {room ? (
@@ -279,6 +281,9 @@ export const ArchitectViewer = () => {
   const viewer = useRef(null);
   const myBuildings = buildings.filter((b) => b.architectIds.includes(architectId));
   const building = myBuildings.find((b) => b.id === architectBuildingId) || myBuildings[0];
+  const loadedSite = useSite(building);
+  const site = loadedSite || BUA_SITE;
+  const rooms = loadedSite ? loadedSite.rooms : [];
 
   const [layer, setLayer] = useState('incidents'); // capa visible en el modelo
   const [panelOpen, setPanelOpen] = useState(false);
@@ -311,19 +316,19 @@ export const ArchitectViewer = () => {
   // Si la seleccionada queda fuera del filtro, sigue visible en el modelo
   const pins = selected && !visibleIncidents.includes(selected) ? [...visibleIncidents, selected] : visibleIncidents;
 
-  const documentedRoomIds = ROOMS.filter((r) => docLevel(roomNotes[`${building?.id}:${r.id}`]) > 0).map((r) => r.id);
+  const documentedRoomIds = rooms.filter((r) => docLevel(roomNotes[`${building?.id}:${r.id}`]) > 0).map((r) => r.id);
   const annotations = useMemo(() => {
     if (!building) return [];
     const list = [];
-    ROOMS.forEach((r) => {
+    rooms.forEach((r) => {
       const n = roomNotes[`${building.id}:${r.id}`];
       if (!n) return;
       n.points.forEach((p) => list.push({ ...p, roomId: r.id, glyph: pointTypeById(p.type).glyph }));
     });
     return list;
-  }, [roomNotes, building]);
+  }, [roomNotes, building, rooms]);
 
-  const selectedRoom = roomById(selectedRoomId);
+  const selectedRoom = site.roomById(selectedRoomId);
   // Con el panel abierto a la derecha (escritorio) el punto se encuadra en la zona libre
   const panelOffset = () => (window.matchMedia('(max-width: 860px)').matches ? 0 : 212);
 
@@ -357,7 +362,12 @@ export const ArchitectViewer = () => {
     setSelectedId(null);
     setSelectedRoomId(room.id);
     setPlacingType(null);
-    viewer.current && viewer.current.flyTo(room.center, { distance: 42, zoom: 2.6, offsetPx: panelOffset() });
+    // Distancia según el tamaño de la estancia: que se vea entera y con contexto
+    const [x0, z0, x1, z1] = room.rect;
+    const span = Math.hypot(x1 - x0, z1 - z0);
+    const distance = Math.min(110, Math.max(30, span * 1.8));
+    const zoom = Math.min(4, Math.max(1.3, 90 / span));
+    viewer.current && viewer.current.flyTo(room.center, { distance, zoom, offsetPx: panelOffset() });
   };
 
   const handlePick = (pick) => {
@@ -371,7 +381,7 @@ export const ArchitectViewer = () => {
       const t = pointTypeById(placingType);
       const sameType = notes.points.filter((p) => p.type === t.id).length + 1;
       updateRoomNotes(building.id, selectedRoom.id, {
-        points: [...notes.points, { id: `p${Date.now()}`, type: t.id, label: `${t.label} ${sameType}`, pos: { ...pick.worldPos, y: Math.max(pick.worldPos.y, 0.3) } }]
+        points: [...notes.points, { id: `p${Date.now()}`, type: t.id, label: `${t.label} ${sameType}`, pos: { ...pick.worldPos, y: pick.worldPos.y + 0.25 } }]
       });
       setPlacingType(null);
       addToast(`${t.label} colocado en ${selectedRoom.name}.`, 'success');
@@ -406,12 +416,10 @@ export const ArchitectViewer = () => {
         <div className="topbar-spacer" />
         <div className="seg layer-switch" role="group" aria-label="Paneles">
           <button type="button" className={layer === 'incidents' ? 'is-active' : ''} aria-pressed={layer === 'incidents' && panelOpen} aria-label="Incidencias" onClick={() => openLayer('incidents')}>
-            <ListChecks size={14} strokeWidth={1.75} />
             <span className="layer-text">Incidencias</span>
             <span className="layer-count">{pending.length}</span>
           </button>
           <button type="button" className={layer === 'tech' ? 'is-active' : ''} aria-pressed={layer === 'tech' && panelOpen} aria-label="Capa técnica" onClick={() => openLayer('tech')}>
-            <Layers size={14} strokeWidth={1.75} />
             <span className="layer-text">Capa técnica</span>
           </button>
         </div>
@@ -421,26 +429,28 @@ export const ArchitectViewer = () => {
       <LogoTab compact={compactLogo} onToggle={() => setCompactLogo((v) => !v)} />
 
       <div className="arch-body">
-        <ThreeBimViewer
+        {loadedSite && <ThreeBimViewer
           ref={viewer}
+          site={loadedSite}
           incidents={layer === 'incidents' ? pins : []}
           selectedIncidentId={selectedId}
           onSelectIncident={selectIncident}
           pinColor={(inc) => (inc.status === 'resuelta' ? '#10B981' : PRIORITIES[inc.userPriority].color)}
           pinMuted={(inc) => inc.status === 'resuelta'}
-          rooms={ROOMS}
+          rooms={rooms}
           roomsInteractive={layer === 'tech'}
           selectedRoomId={layer === 'tech' ? selectedRoomId : null}
           documentedRoomIds={documentedRoomIds}
           annotations={layer === 'tech' ? annotations : []}
-          onSelectAnnotation={(a) => openRoom(roomById(a.roomId))}
+          onSelectAnnotation={(a) => openRoom(site.roomById(a.roomId))}
           onPick={layer === 'tech' ? handlePick : null}
           pickCursor={placingType ? 'crosshair' : 'pointer'}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           allow2D
           onInteract={() => setCompactLogo(true)}
-        />
+        />}
+        {!loadedSite && <div className="vw-loading"><Spinner size={36} /></div>}
         {placingType && selectedRoom && (
           <div className="vw-badge">
             Pulsa dentro de {selectedRoom.name} para colocar: {pointTypeById(placingType).label}
@@ -488,14 +498,14 @@ export const ArchitectViewer = () => {
             )}
 
             <div className="panel-body">
-              {showDetail && <IncidentDetail key={selected.id} incident={selected} onOpenRoom={openRoom} />}
+              {showDetail && <IncidentDetail key={selected.id} incident={selected} site={site} onOpenRoom={openRoom} />}
 
               {layer === 'incidents' && !showDetail && (
                 visibleIncidents.length === 0 ? (
                   <div className="empty"><Check size={22} color="#10B981" /><strong>Nada con este filtro</strong></div>
                 ) : (
                   <ul className="inc-list">
-                    {visibleIncidents.map((inc) => <TicketRow key={inc.id} incident={inc} onSelect={selectIncident} />)}
+                    {visibleIncidents.map((inc) => <TicketRow key={inc.id} incident={inc} site={site} onSelect={selectIncident} />)}
                   </ul>
                 )
               )}
@@ -507,8 +517,11 @@ export const ArchitectViewer = () => {
                       Pasa el ratón por el modelo: cada estancia se ilumina. Púlsala para documentar materiales, instalaciones y puntos técnicos.
                     </p>
                   </div>
+                  {[...site.levels].reverse().map((lv) => (
+                  <div key={lv.id} className="room-group">
+                  <h3 className="room-group-title label">{lv.name}</h3>
                   <ul className="room-list">
-                    {ROOMS.map((r) => {
+                    {rooms.filter((r) => r.level === lv.id).sort((a, b) => (a.tipo === 'Accesos') - (b.tipo === 'Accesos') || b.area - a.area).map((r) => {
                       const lvl = docLevel(roomNotes[`${building.id}:${r.id}`]);
                       const open = pending.filter((i) => i.roomId === r.id).length;
                       return (
@@ -527,6 +540,8 @@ export const ArchitectViewer = () => {
                       );
                     })}
                   </ul>
+                  </div>
+                  ))}
                 </>
               )}
 
@@ -536,7 +551,7 @@ export const ArchitectViewer = () => {
                   room={selectedRoom}
                   placingType={placingType}
                   setPlacingType={setPlacingType}
-                  onFocusPoint={(p) => viewer.current && viewer.current.flyTo(p.pos, { distance: 14, zoom: 5, offsetPx: panelOffset() })}
+                  onFocusPoint={(p) => viewer.current && viewer.current.flyTo(p.pos, { distance: 16, zoom: 3.5, offsetPx: panelOffset() })}
                 />
               )}
             </div>

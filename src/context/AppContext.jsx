@@ -1,4 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, getSession, login as apiLogin, logout as apiLogout, setOnSessionExpired } from '../lib/api';
+import {
+  buildingFromApi, buildingToApi, folderFromApi, incidentFromApi, incidentPatchToApi, technicianFromApi
+} from '../lib/apiMap';
 import {
   INITIAL_BUILDINGS,
   INITIAL_ARCHITECTS,
@@ -13,6 +17,8 @@ const AppContext = createContext(null);
 
 // Roles en la URL: ?rol=usuario|arquitecto|entidad&edificio=b2 (lo usa el QR)
 const ROLE_FROM_PARAM = { usuario: 'STUDENT', arquitecto: 'ARCHITECT', entidad: 'ENTITY' };
+// Rol del backend -> vista
+const VIEW_FROM_API_ROLE = { Admin: 'ENTITY', Tecnico: 'ARCHITECT' };
 const PARAM_FROM_ROLE = { STUDENT: 'usuario', ARCHITECT: 'arquitecto', ENTITY: 'entidad' };
 
 const readUrl = () => {
@@ -35,7 +41,11 @@ const today = () => new Date().toLocaleDateString('es-ES', { day: '2-digit', mon
 
 export const AppProvider = ({ children }) => {
   const initial = useMemo(readUrl, []);
-  const [currentRole, setCurrentRole] = useState(initial.role);
+  // Sesión real (backend). Sin sesión, todo funciona con los datos de demo en memoria.
+  const [user, setUser] = useState(() => getSession()?.user || null);
+  const apiMode = Boolean(user);
+  const [loading, setLoading] = useState(false);
+  const [currentRole, setCurrentRole] = useState(() => VIEW_FROM_API_ROLE[getSession()?.user?.role] || initial.role);
   const [studentBuildingId, setStudentBuildingId] = useState(initial.building || 'b2');
   const [architectBuildingId, setArchitectBuildingId] = useState('b2');
 
@@ -60,6 +70,90 @@ export const AppProvider = ({ children }) => {
     setToasts((prev) => [...prev, { id, message, tone }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3800);
   }, []);
+
+  // ---------------- Carga desde la API ----------------
+  const loadFromApi = useCallback(async (role) => {
+    setLoading(true);
+    try {
+      const [rawBuildings, rawTechs, rawFolders] = await Promise.all([
+        api.myBuildings(),
+        api.technicians(),
+        role === 'Admin' ? api.folders() : Promise.resolve([])
+      ]);
+      const perBuilding = await Promise.all(rawBuildings.map((b) => api.buildingIncidents(b.id)));
+      let num = 0;
+      const allIncidents = perBuilding
+        .flat()
+        .sort((a, b) => new Date(a.fecha_deteccion) - new Date(b.fecha_deteccion))
+        .map((i) => incidentFromApi(i, ++num))
+        .reverse();
+      const mapped = rawBuildings.map(buildingFromApi);
+      setFolders(rawFolders.map(folderFromApi));
+      setBuildings(mapped);
+      setArchitects(rawTechs.map(technicianFromApi));
+      setIncidents(allIncidents);
+      setRoomNotes({});
+      // Empieza en el edificio con más incidencias pendientes
+      if (mapped.length) {
+        const pendingIn = (id) => allIncidents.filter((i) => i.buildingId === id && i.status !== 'resuelta').length;
+        setArchitectBuildingId(mapped.reduce((best, b) => (pendingIn(b.id) > pendingIn(best.id) ? b : best), mapped[0]).id);
+      }
+    } catch (e) {
+      addToast(e.message || 'No se han podido cargar los datos.', 'warning');
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  const resetToDemo = useCallback(() => {
+    setFolders(INITIAL_FOLDERS);
+    setArchitects(INITIAL_ARCHITECTS);
+    setBuildings(INITIAL_BUILDINGS);
+    setIncidents(INITIAL_INCIDENTS);
+    setRoomNotes(INITIAL_ROOM_NOTES);
+    setArchitectBuildingId('b2');
+  }, []);
+
+  // Sesión guardada de una recarga anterior
+  useEffect(() => {
+    if (user) loadFromApi(user.role);
+    setOnSessionExpired(() => {
+      setUser(null);
+      resetToDemo();
+      addToast('La sesión ha caducado. Vuelve a iniciar sesión.', 'warning');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const login = async (email, password) => {
+    const u = await apiLogin(email.trim(), password);
+    const view = VIEW_FROM_API_ROLE[u.role];
+    if (!view) {
+      await apiLogout();
+      throw new Error('Esta cuenta no tiene acceso de entidad ni de técnico.');
+    }
+    setUser(u);
+    setCurrentRole(view);
+    await loadFromApi(u.role);
+    addToast(`Sesión iniciada como ${u.nombre}.`, 'success');
+  };
+
+  const logout = async () => {
+    await apiLogout().catch(() => {});
+    setUser(null);
+    resetToDemo();
+    addToast('Sesión cerrada. Vuelves al modo demo.', 'info');
+  };
+
+  // Ejecuta la operación en la API (si hay sesión) y avisa si falla
+  const remote = async (fn) => {
+    try {
+      return await fn();
+    } catch (e) {
+      addToast(e.message || 'No se ha podido guardar en el servidor.', 'warning');
+      return null;
+    }
+  };
 
   const architectName = (id) => architects.find((a) => a.id === id)?.name || 'Sin asignar';
   const architectNames = (ids = []) => {
@@ -97,8 +191,23 @@ export const AppProvider = ({ children }) => {
     return created;
   };
 
-  const updateIncident = (id, patch) =>
+  // Los cambios se ven al momento; en modo real se envían a la API agrupados
+  // (las notas y el coste se escriben letra a letra).
+  const pending = useRef({});
+  const updateIncident = (id, patch) => {
     setIncidents((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+    if (!apiMode) return;
+    const body = incidentPatchToApi(patch);
+    if (!Object.keys(body).length) return;
+    const entry = pending.current[id] || { body: {} };
+    clearTimeout(entry.timer);
+    entry.body = { ...entry.body, ...body };
+    entry.timer = setTimeout(() => {
+      delete pending.current[id];
+      remote(() => api.updateIncident(id, entry.body));
+    }, 700);
+    pending.current[id] = entry;
+  };
 
   const toggleAffected = (id) => {
     let nowOn = false;
@@ -129,26 +238,47 @@ export const AppProvider = ({ children }) => {
   };
 
   // ---------------- Entidad: carpetas y edificios ----------------
-  const addFolder = (name) => {
+  const addFolder = async (name) => {
+    if (apiMode) {
+      const row = await remote(() => api.createFolder(name.trim()));
+      if (!row) return null;
+      const folder = folderFromApi(row);
+      setFolders((prev) => [...prev, folder]);
+      addToast(`Carpeta "${folder.name}" creada.`, 'success');
+      return folder;
+    }
     const folder = { id: `f${Date.now()}`, name: name.trim(), createdAt: today() };
     setFolders((prev) => [...prev, folder]);
     addToast(`Carpeta "${folder.name}" creada.`, 'success');
     return folder;
   };
 
-  const updateFolder = (id, name) => {
+  const updateFolder = async (id, name) => {
+    if (apiMode && !(await remote(() => api.renameFolder(id, name.trim())))) return;
     setFolders((prev) => prev.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
     addToast(`Carpeta renombrada a "${name.trim()}".`, 'success');
   };
 
-  const deleteFolder = (id) => {
+  const deleteFolder = async (id) => {
     const folder = folders.find((f) => f.id === id);
+    if (apiMode && !(await remote(() => api.deleteFolder(id)))) return;
     setFolders((prev) => prev.filter((f) => f.id !== id));
     if (folder) addToast(`Carpeta "${folder.name}" eliminada.`, 'info');
   };
 
   // ---------------- Entidad: técnicos ----------------
-  const addArchitect = (data) => {
+  const addArchitect = async (data) => {
+    if (apiMode) {
+      const row = await remote(() => api.createTechnician({ nombre: data.name.trim(), email: data.email.trim(), building_ids: data.buildingIds || [] }));
+      if (!row) return null;
+      const architect = technicianFromApi(row);
+      setArchitects((prev) => [...prev, architect]);
+      if (data.buildingIds && data.buildingIds.length) {
+        setBuildings((prev) => prev.map((b) => (data.buildingIds.includes(b.id) ? { ...b, architectIds: [...b.architectIds, architect.id] } : b)));
+      }
+      addToast(`${architect.name} dado/a de alta. Podrá entrar cuando exista el flujo de invitación.`, 'success');
+      return architect;
+    }
     const architect = {
       id: `arc${Date.now()}`,
       name: data.name.trim(),
@@ -165,7 +295,15 @@ export const AppProvider = ({ children }) => {
     return architect;
   };
 
-  const addBuilding = (data) => {
+  const addBuilding = async (data) => {
+    if (apiMode) {
+      const row = await remote(() => api.createBuilding(buildingToApi(data)));
+      if (!row) return null;
+      const building = buildingFromApi(row);
+      setBuildings((prev) => [...prev, building]);
+      addToast(`Edificio "${building.name}" dado de alta.`, 'success');
+      return building;
+    }
     const building = {
       id: `b${Date.now()}`,
       folderId: data.folderId,
@@ -185,17 +323,14 @@ export const AppProvider = ({ children }) => {
     return building;
   };
 
-  const assignArchitects = (buildingId, architectIds) => {
+  const assignArchitects = async (buildingId, architectIds) => {
+    if (apiMode && !(await remote(() => api.setTechnicians(buildingId, architectIds)))) return;
     setBuildings((prev) => prev.map((b) => (b.id === buildingId ? { ...b, architectIds } : b)));
     addToast(architectIds.length ? `Responsables actualizados: ${architectNames(architectIds)}.` : 'Edificio sin responsable técnico.', 'success');
   };
 
   const resetDemo = () => {
-    setFolders(INITIAL_FOLDERS);
-    setArchitects(INITIAL_ARCHITECTS);
-    setBuildings(INITIAL_BUILDINGS);
-    setIncidents(INITIAL_INCIDENTS);
-    setRoomNotes(INITIAL_ROOM_NOTES);
+    resetToDemo();
     addToast('Datos de demo restablecidos.', 'info');
   };
 
@@ -203,7 +338,8 @@ export const AppProvider = ({ children }) => {
     currentRole, setCurrentRole,
     studentBuildingId, setStudentBuildingId,
     architectBuildingId, setArchitectBuildingId,
-    architectId: ARCHITECT_ID,
+    architectId: apiMode ? user.id : ARCHITECT_ID,
+    apiMode, user, loading, login, logout,
     currentUserId: CURRENT_USER_ID,
     folders, buildings, architects, incidents, roomNotes,
     buildingById, architectName, architectNames,
